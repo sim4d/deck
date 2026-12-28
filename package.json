@@ -1,0 +1,35 @@
+{
+  "dependencies": {
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "description": "Deck \u2014 a tile dashboard for posts. One tile per post: source links + a Chinese summary. Edited in the browser by its owner and by AI agents over a Bearer API key (MCP / REST). Runs on Cloudflare Workers.",
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.72.3",
+    "@tailwindcss/vite": "4.1.13",
+    "@types/node": "24.3.0",
+    "@types/react": "19.2.0",
+    "@types/react-dom": "19.2.0",
+    "@vitejs/plugin-react": "5.0.0",
+    "tailwindcss": "4.1.13",
+    "typescript": "5.9.2",
+    "vite": "7.1.4",
+    "vitest": "3.2.4",
+    "wrangler": "4.177.0"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "license": "LicenseRef-MITNC-1.1",
+  "name": "deck",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.app.json --noEmit && vite build",
+    "deploy": "npm run build && wrangler deploy",
+    "dev": "vite",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.app.json --noEmit"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

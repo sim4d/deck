@@ -1,0 +1,1 @@
+{"compilerOptions":{"isolatedModules":true,"jsx":"react-jsx","lib":["ES2024","DOM","DOM.Iterable"],"module":"ESNext","moduleResolution":"Bundler","noEmit":true,"noUncheckedIndexedAccess":true,"skipLibCheck":true,"strict":true,"target":"ES2023","types":["vite/client"],"verbatimModuleSyntax":true},"include":["src/app","src/shared"]}

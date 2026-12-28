@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, source_urls TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(source_urls)), discussion_urls TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(discussion_urls)), summary_url TEXT, summary_markdown TEXT NOT NULL DEFAULT '', excerpt TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags)), cover_url TEXT, visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public')), version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
+CREATE INDEX IF NOT EXISTS posts_created_at ON posts (created_at DESC);
+CREATE INDEX IF NOT EXISTS posts_slug ON posts (slug);
+CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, name TEXT NOT NULL, prefix TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, scopes TEXT NOT NULL DEFAULT 'posts:read' CHECK (json_valid(scopes)), created_at TEXT NOT NULL, expires_at TEXT, revoked_at TEXT, last_used_at TEXT);
+CREATE INDEX IF NOT EXISTS api_keys_hash ON api_keys (key_hash);
+CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, post_id TEXT NOT NULL REFERENCES posts (id), created_at TEXT NOT NULL, expires_at TEXT, revoked_at TEXT);
+CREATE INDEX IF NOT EXISTS shares_token ON shares (token);
+CREATE INDEX IF NOT EXISTS shares_post ON shares (post_id);
+CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT);
+CREATE INDEX IF NOT EXISTS sessions_hash ON sessions (token_hash);

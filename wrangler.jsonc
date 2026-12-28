@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "deck",
+  "main": "./src/worker/index.ts",
+  "compatibility_date": "2026-12-28",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // The Worker runs first for every request, so the SPA is only served
+  // after the Worker has decided whether the request is public (/p/:token)
+  // or needs an owner session.
+  "assets": { "binding": "ASSETS", "run_worker_first": true },
+  // The D1 database must be named "deck" — the deploy binds it by name.
+  // A binding set only in the dashboard is overwritten by the next
+  // deploy (this file is the source of truth). If "deck" is taken,
+  // deploy by hand instead (see README). The Worker creates the schema
+  // itself on first request (src/worker/schema.sql). No R2 in v1: posts
+  // link to external markdown files; no attachments are stored.
+  "d1_databases": [{ "binding": "DB", "database_name": "deck" }],
+  // Workers AI binding for slug translation (@cf/meta/m2m100-1.2b):
+  // 10,000 free Neurons/day per account, no key, no third-party API.
+  "ai": { "binding": "AI" }
+}
