@@ -93,6 +93,33 @@ h1, h2, h3 { font-weight: 700; color: var(--headings); }
   border-color: var(--outline);
   box-shadow: 0 1px 3px rgba(52, 52, 60, .07), 0 2px 6px rgba(52, 52, 60, .04);
 }
+.tile--public { border-color: #a8c5ab; }
+.tile--public:hover { border-color: #8fb495; }
+.tile--private { border-color: var(--outline); }
+.tile--private:hover { border-color: var(--outline); }
+
+.visibility-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: .15rem .5rem;
+  border-radius: 999px;
+  font-size: .65rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.visibility-chip--public {
+  background: #eef5ee;
+  color: #4a7a52;
+  border: 1px solid #c8dcc9;
+}
+.visibility-chip--private {
+  background: #f3f3f3;
+  color: #757575;
+  border: 1px solid #e3e3e3;
+}
 
 /* Post page: banner (title + links) above, rendered markdown below.
  * Same classes as the server share page (/p/:token, /pub/:yyyy/:mm/:slug). */
