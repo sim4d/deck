@@ -463,7 +463,6 @@ function PostForm({ postRef, onDone, onCancel }: { postRef?: string; onDone: () 
   const [slug, setSlug] = useState('')
   const [source, setSource] = useState('')
   const [discussion, setDiscussion] = useState('')
-  const [summaryUrl, setSummaryUrl] = useState('')
   const [summary, setSummary] = useState('')
   const [tags, setTags] = useState('')
   const [isPublic, setIsPublic] = useState(false)
@@ -472,19 +471,19 @@ function PostForm({ postRef, onDone, onCancel }: { postRef?: string; onDone: () 
     if (!postRef) return
     api.getPost(postRef).then(({ post }) => {
       setPost(post); setTitle(post.title); setSlug(post.slug); setSource(joinLines(post.source_urls)); setDiscussion(joinLines(post.discussion_urls))
-      setSummaryUrl(post.summary_url ?? ''); setSummary(post.summary_markdown); setTags(post.tags.join(', '))
+      setSummary(post.summary_markdown); setTags(post.tags.join(', '))
       setIsPublic(post.visibility === 'public')
     })
   }, [postRef])
   // Autosave draft locally only (never to the server until Save).
   useEffect(() => {
-    if (!postRef) localStorage.setItem('deck-draft', JSON.stringify({ title, source, discussion, summaryUrl, summary, tags }))
-  }, [postRef, title, source, discussion, summaryUrl, summary, tags])
+    if (!postRef) localStorage.setItem('deck-draft', JSON.stringify({ title, source, discussion, summary, tags }))
+  }, [postRef, title, source, discussion, summary, tags])
   async function save() {
     setError('')
     const input: PostInput = {
       title, source_urls: splitLines(source), discussion_urls: splitLines(discussion),
-      summary_url: summaryUrl.trim() || null, summary_markdown: summary,
+      summary_markdown: summary,
       tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
       visibility: isPublic ? 'public' : 'private',
     }
@@ -502,7 +501,6 @@ function PostForm({ postRef, onDone, onCancel }: { postRef?: string; onDone: () 
       {postRef && <label className="mb-3 block">SLUG / 链接后缀 — changing this changes the post's URL<input className="input mt-1" value={slug} onChange={(e) => setSlug(e.target.value)} /></label>}
       <label className="mb-3 block">SOURCE URLS — one per line *<textarea className="input mt-1" rows={3} value={source} onChange={(e) => setSource(e.target.value)} placeholder="https://…article or video" /></label>
       <label className="mb-3 block">DISCUSSION URLS — one per line<textarea className="input mt-1" rows={2} value={discussion} onChange={(e) => setDiscussion(e.target.value)} placeholder="https://news.ycombinator.com/item?id=…" /></label>
-      <label className="mb-3 block">SUMMARY FILE URL<input className="input mt-1" value={summaryUrl} onChange={(e) => setSummaryUrl(e.target.value)} placeholder="https://….app.workbuddy.host/?sharecode=…" /></label>
       <label className="mb-3 block">SUMMARY MARKDOWN — full Chinese summary (stored in the deck)<textarea className="input mt-1" rows={14} value={summary} onChange={(e) => setSummary(e.target.value)} /></label>
       <label className="mb-3 block">TAGS — comma separated<input className="input mt-1" value={tags} onChange={(e) => setTags(e.target.value)} /></label>
       <label className="mb-3 flex items-start gap-2">
