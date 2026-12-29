@@ -188,6 +188,43 @@ export default function App() {
   )
 }
 
+/**
+ * Floating back-to-top button, rendered once in Shell so it appears on the
+ * main page, the post view, and every other Shell page. Hidden at the top
+ * of the page; appears once the user has scrolled down past 400px.
+ * Clicking it smooth-scrolls to the top (instant when the user prefers
+ * reduced motion). Visibility is re-checked on every render as well as on
+ * scroll, so navigating to a new view cannot leave a stale visible button.
+ */
+function BackToTop() {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setVisible(window.scrollY > 400)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  useEffect(() => { setVisible(window.scrollY > 400) })
+  const scrollToTop = () => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
+  }
+  return (
+    <button
+      type="button"
+      className={`back-to-top${visible ? ' back-to-top--visible' : ''}`}
+      aria-label="Back to top / 回到顶部"
+      title="Back to top / 回到顶部"
+      onClick={scrollToTop}
+    >
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 19V5" />
+        <path d="m5 12 7-7 7 7" />
+      </svg>
+    </button>
+  )
+}
+
 function Shell({ children, nav }: { children: React.ReactNode; nav?: React.ReactNode }) {
   return (
     <div className="app-column mx-auto max-w-6xl px-4 py-6">
@@ -197,6 +234,7 @@ function Shell({ children, nav }: { children: React.ReactNode; nav?: React.React
         <span className="ml-auto flex gap-2">{nav}</span>
       </header>
       {children}
+      <BackToTop />
     </div>
   )
 }

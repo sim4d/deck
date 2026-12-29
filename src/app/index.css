@@ -187,6 +187,42 @@ h1, h2, h3 { font-weight: 700; color: var(--headings); }
   margin: 0 0 .25rem;
 }
 .links-footer .link-row:first-of-type { border-top: 0; }
+
+/* Floating back-to-top button (rendered once in Shell): hidden at the top
+ * of the page, appears after scrolling down 400px. Same look on the server
+ * share page (see src/worker/routes/share.ts). */
+.back-to-top {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  border: 1px solid var(--outline);
+  background: var(--primary);
+  color: #ffffff;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition: opacity .2s ease, transform .2s ease, visibility .2s;
+  pointer-events: none;
+}
+.back-to-top--visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.back-to-top:hover { background: var(--link-hover); }
+@media (prefers-reduced-motion: reduce) {
+  .back-to-top { transition: none; }
+}
 .copy-btn {
   display: inline-flex;
   align-items: center;

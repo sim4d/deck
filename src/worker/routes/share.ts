@@ -38,8 +38,12 @@ export const PUBLIC_HEADERS = {
  *      markdown), after the markdown. Each link is labelled by type, is a
  *      real <a>, and shows its FULL URL as selectable text — so the page
  *      is shareable as-is. The footer is omitted when there are no links.
- * The only inline script is the copy-button handler (no external JS,
- * no app JS, no tracking).
+ *   6. Back-to-top button — a floating up-arrow at the bottom-right,
+ *      hidden at the top of the page, shown after scrolling down 400px;
+ *      clicking it smooth-scrolls to the top (same button as the SPA's
+ *      Shell renders on the main page and post views).
+ * The only inline script is the copy-button handler plus the back-to-top
+ * show/hide and click handler (no external JS, no app JS, no tracking).
  */
 export function renderPostPage(post: Post, opts: { backHref?: string; canonicalUrl?: string } = {}): string {
   const backHref = opts.backHref ?? '/'
@@ -134,6 +138,10 @@ main pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;backgr
 main pre code{background:none;border:0;padding:0;font-size:inherit}
 main blockquote{border-left:4px solid var(--primary);background:var(--surface);border-radius:0 12px 12px 12px;margin:1rem 0;padding:.5rem 1rem;color:var(--ink)}
 .cover-image{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--outline);border-radius:16px;margin:0 0 2rem}
+.back-to-top{position:fixed;right:1.5rem;bottom:1.5rem;z-index:50;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:999px;border:1px solid var(--outline);background:var(--primary);color:#fff;box-shadow:0 1px 2px rgba(52,52,60,.04),0 2px 6px rgba(52,52,60,.03);cursor:pointer;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .2s ease,transform .2s ease,visibility .2s;pointer-events:none}
+.back-to-top--visible{opacity:1;visibility:visible;transform:translateY(0);pointer-events:auto}
+.back-to-top:hover{background:var(--link-hover)}
+@media (prefers-reduced-motion: reduce){.back-to-top{transition:none}}
 </style>
 </head><body>
 <div class="column">
@@ -146,6 +154,7 @@ main blockquote{border-left:4px solid var(--primary);background:var(--surface);b
 ${coverImage}
 ${content}
 ${linksFooter}
+<button type="button" class="back-to-top" aria-label="Back to top / 回到顶部" title="Back to top / 回到顶部"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button>
 </div>
 <script>
 document.querySelectorAll('.copy-btn').forEach(function (btn) {
@@ -157,6 +166,19 @@ document.querySelectorAll('.copy-btn').forEach(function (btn) {
     else { var t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); try { document.execCommand('copy') } catch (e) {} document.body.removeChild(t); done() }
   })
 })
+var backToTop = document.querySelector('.back-to-top')
+if (backToTop) {
+  var onScroll = function () {
+    if (window.scrollY > 400) backToTop.classList.add('back-to-top--visible')
+    else backToTop.classList.remove('back-to-top--visible')
+  }
+  window.addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+  backToTop.addEventListener('click', function () {
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
+  })
+}
 </script>
 </body></html>`
 }

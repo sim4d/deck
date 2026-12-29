@@ -135,6 +135,18 @@ describe('public post pages (banner + markdown + return)', () => {
     expect(banner).not.toContain('DISCUSSION')
     expect(banner).not.toContain('SUMMARY FILE')
   })
+  it('renders a floating back-to-top button with the scroll show/hide logic', async () => {
+    const { env } = setup()
+    const res = await handlePublicPost(new Request('https://deck.sim4ai.com/pub/2026/12/public-post'), env, '2026', '12', 'public-post')
+    expect(res.status).toBe(200)
+    const html = await res.text()
+    expect(html).toContain('class="back-to-top"')
+    expect(html).toContain('aria-label="Back to top / 回到顶部"')
+    expect(html).toContain('back-to-top--visible')
+    expect(html).toContain('window.scrollY > 400')
+    expect(html).toContain("window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })")
+  })
+
   it('/p/:token uses the same page layout (banner, links, return, rendered summary)', async () => {
     const { env } = setup()
     const res = await handlePublicShare(new Request('https://deck.sim4ai.com/p/goodtoken123'), env, 'goodtoken123')
