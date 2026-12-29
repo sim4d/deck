@@ -26,17 +26,18 @@ export const PUBLIC_HEADERS = {
  *      the SPA home.
  *   1. Return button — ← Back to Deck / 返回 Deck → `/` (the public home
  *      for anonymous visitors; the SPA home for the owner).
- *   2. Banner — title, date, tags, and the links section: SOURCE links
- *      (article/video), DISCUSSION links (e.g. Hacker News), and the
- *      SUMMARY FILE link (e.g. WorkBuddy markdown). Each link is labelled
- *      by type, is a real <a>, and shows its FULL URL as selectable text
- *      — so the page is shareable as-is. The only copy button is the
- *      title-line COPY LINK, which copies the post's own URL.
+ *   2. Banner — title, date, tags, and the title-line COPY LINK button,
+ *      which copies the post's own URL.
  *   3. Picture — when cover_url is set, the picture full column width,
  *      between the banner and the summary. A picture-only post has no
  *      markdown and no fallback text.
  *   4. Markdown area — the stored summary_markdown, sanitised HTML (or a
  *      plain fallback when there is neither summary nor picture).
+ *   5. Links footer — SOURCE links (article/video), DISCUSSION links
+ *      (e.g. Hacker News), and the SUMMARY FILE link (e.g. WorkBuddy
+ *      markdown), after the markdown. Each link is labelled by type, is a
+ *      real <a>, and shows its FULL URL as selectable text — so the page
+ *      is shareable as-is. The footer is omitted when there are no links.
  * The only inline script is the copy-button handler (no external JS,
  * no app JS, no tracking).
  */
@@ -64,7 +65,16 @@ export function renderPostPage(post: Post, opts: { backHref?: string; canonicalU
     ? `<main>${renderMarkdown(post.summary_markdown)}</main>`
     : post.cover_url
       ? ''
-      : `<p style="color:var(--muted)">No summary stored in the deck — open the summary file link above.</p>`
+      : `<p style="color:var(--muted)">No summary stored in the deck — open the summary file link below.</p>`
+  const hasLinks = post.source_urls.length > 0 || post.discussion_urls.length > 0 || Boolean(post.summary_url)
+  const linksFooter = hasLinks
+    ? `<footer class="links-footer">
+<p class="links-footer-heading">SOURCES / 来源链接</p>
+${linkRow('SOURCE', post.source_urls)}
+${linkRow('DISCUSSION', post.discussion_urls)}
+${summaryLink}
+</footer>`
+    : ''
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -98,6 +108,9 @@ a{color:var(--primary);text-decoration:none}a:hover{color:var(--link-hover);text
 .link-label{font-size:.72rem;letter-spacing:.08em;font-weight:600;color:var(--label);min-width:7.5rem}
 .link-url{flex:1;min-width:12rem;word-break:break-all;font-size:.9rem;color:var(--primary)}
 .link-url:hover{color:var(--link-hover);text-decoration:underline}
+.links-footer{margin-top:2rem;border-top:1px solid var(--outline);padding-top:1rem}
+.links-footer-heading{font-size:.72rem;letter-spacing:.08em;font-weight:600;color:var(--label);margin:0 0 .25rem}
+.links-footer .link-row:first-of-type{border-top:0}
 .copy-btn{display:inline-flex;align-items:center;justify-content:center;height:40px;min-height:40px;padding:0 20px;background:var(--surface);border:1px solid var(--outline);border-radius:999px;color:var(--ink);font:inherit;font-size:.75rem;font-weight:600;letter-spacing:.04em;cursor:pointer;transition:background-image .15s ease}
 .copy-btn:hover{background-image:linear-gradient(rgba(52,52,60,.05),rgba(52,52,60,.05))}
 .copy-btn:active{background-image:linear-gradient(rgba(52,52,60,.08),rgba(52,52,60,.08))}
@@ -129,12 +142,10 @@ main blockquote{border-left:4px solid var(--primary);background:var(--surface);b
 <header class="banner">
 <p class="meta">DECK ▮ ${escapeHtml(new Date(post.created_at).toISOString().slice(0, 10))}${tags}</p>
 <div class="title-row"><h1>${escapeHtml(post.title)}</h1>${titleCopy}</div>
-${linkRow('SOURCE', post.source_urls)}
-${linkRow('DISCUSSION', post.discussion_urls)}
-${summaryLink}
 </header>
 ${coverImage}
 ${content}
+${linksFooter}
 </div>
 <script>
 document.querySelectorAll('.copy-btn').forEach(function (btn) {

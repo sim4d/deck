@@ -116,8 +116,10 @@ h1, h2, h3 { font-weight: 700; color: var(--headings); }
   border: 1px solid #f5c6cb;
 }
 
-/* Post page: banner (title + links) above, rendered markdown below.
- * Same classes as the server share page (/p/:token, /pub/:yyyy/:mm/:slug). */
+/* Post page: banner (title only) first, then cover image, rendered
+ * markdown, and the links footer (SOURCES / DISCUSSION / SUMMARY FILE) at
+ * the bottom. Same classes as the server share page
+ * (/p/:token, /pub/:yyyy/:mm/:slug). */
 .banner {
   background: var(--surface);
   color: var(--ink);
@@ -172,6 +174,19 @@ h1, h2, h3 { font-weight: 700; color: var(--headings); }
   text-decoration: none;
 }
 .link-url:hover { color: var(--link-hover); text-decoration: underline; }
+.links-footer {
+  margin-top: 2rem;
+  border-top: 1px solid var(--outline);
+  padding-top: 1rem;
+}
+.links-footer-heading {
+  font-size: .72rem;
+  letter-spacing: .08em;
+  font-weight: 600;
+  color: var(--label);
+  margin: 0 0 .25rem;
+}
+.links-footer .link-row:first-of-type { border-top: 0; }
 .copy-btn {
   display: inline-flex;
   align-items: center;

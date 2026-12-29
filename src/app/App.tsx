@@ -226,12 +226,14 @@ function Login({ onDone }: { onDone: () => void }) {
 
 /**
  * The post page, shared by the owner detail view and the public detail
- * view: banner first (title + all links, labelled, full URLs, copyable),
- * then the rendered summary markdown below. Same layout as the server
- * share page (/p/:token, /pub/:yyyy/:mm/:slug) — a friend gets the whole topic
+ * view: banner (title, date, tags, copy link), cover image, rendered
+ * summary markdown, then a links footer (SOURCES / DISCUSSION / SUMMARY
+ * FILE, labelled, full URLs, copyable). Same layout as the server share
+ * page (/p/:token, /pub/:yyyy/:mm/:slug) — a friend gets the whole topic
  * from this one page, in either place.
  */
 function PostPage({ post, onBack }: { post: Post; onBack: () => void }) {
+  const hasLinks = post.source_urls.length > 0 || post.discussion_urls.length > 0 || Boolean(post.summary_url)
   return (
     <div>
       <button className="btn-text px-3 py-2" onClick={onBack}>← Back to Deck / 返回 Deck</button>
@@ -244,9 +246,6 @@ function PostPage({ post, onBack }: { post: Post; onBack: () => void }) {
           )}
           <CopyButton url={window.location.href} label="COPY LINK / 复制链接" />
         </div>
-        <LinkRows label="SOURCE" urls={post.source_urls} />
-        <LinkRows label="DISCUSSION" urls={post.discussion_urls} />
-        {post.summary_url && <LinkRows label="SUMMARY FILE" urls={[post.summary_url]} />}
       </header>
       {post.cover_url && (
         <img
@@ -259,8 +258,16 @@ function PostPage({ post, onBack }: { post: Post; onBack: () => void }) {
       {post.summary_markdown ? (
         <main className="markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(post.summary_markdown) }} />
       ) : !post.cover_url ? (
-        <p style={{ color: 'var(--secondary)' }}>No summary stored in the deck — open the summary file link above.</p>
+        <p style={{ color: 'var(--secondary)' }}>No summary stored in the deck — open the summary file link below.</p>
       ) : null}
+      {hasLinks && (
+        <footer className="links-footer">
+          <p className="links-footer-heading">SOURCES / 来源链接</p>
+          <LinkRows label="SOURCE" urls={post.source_urls} />
+          <LinkRows label="DISCUSSION" urls={post.discussion_urls} />
+          {post.summary_url && <LinkRows label="SUMMARY FILE" urls={[post.summary_url]} />}
+        </footer>
+      )}
     </div>
   )
 }
