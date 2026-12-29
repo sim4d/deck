@@ -47,7 +47,16 @@ export default {
         } catch {
           return new Response(NOT_FOUND_HTML, { status: 404, headers: PUBLIC_HEADERS })
         }
-        return handlePublicPost(request, env, year, month, slug)
+        // An authenticated owner gets the SPA shell instead of the static
+        // public share page, so a refresh shows the same owner view (EDIT
+        // + admin nav) as clicking a tile in the SPA. The SPA boots, verifies
+        // the session via /api/auth/me, and renders the auth-aware PostPage.
+        // Anonymous visitors still get the static share page below.
+        if (await authenticate(request, env)) {
+          // fall through to the SPA fallback at the end of fetch()
+        } else {
+          return handlePublicPost(request, env, year, month, slug)
+        }
       }
     }
     if (pathname.startsWith('/api/public/')) return handlePublicApi(request, env, pathname)
