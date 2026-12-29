@@ -9,6 +9,10 @@ export interface StoredObject {
 
 export class MockR2 implements R2Bucket {
   objects = new Map<string, StoredObject>()
+  /** Every key passed to delete(), in call order. */
+  deleteCalls: string[] = []
+  /** Keys whose delete() should throw, to exercise error handling. */
+  failDeleteKeys = new Set<string>()
 
   async put(
     key: string,
@@ -37,5 +41,11 @@ export class MockR2 implements R2Bucket {
         return new Uint8Array(bytes).buffer
       },
     }
+  }
+
+  async delete(key: string): Promise<void> {
+    this.deleteCalls.push(key)
+    if (this.failDeleteKeys.has(key)) throw new Error(`mock R2 delete failed for ${key}`)
+    this.objects.delete(key)
   }
 }

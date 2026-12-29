@@ -85,3 +85,23 @@ export async function storeImage(
   }
   return { ok: true, url: `${origin}/img/${key}`, key }
 }
+
+/** Extract the R2 key from a deck-hosted cover URL (`${origin}/img/<key>`).
+ * Returns null for empty, external, or malformed URLs so we never delete an
+ * object we do not own. */
+export function coverKeyFromUrl(coverUrl: string, origin: string): string | null {
+  const prefix = `${origin}/img/`
+  if (!coverUrl || !coverUrl.startsWith(prefix)) return null
+  const key = coverUrl.slice(prefix.length)
+  return key ? key : null
+}
+
+/** Delete a post's cover image from R2 when it is deck-hosted. Returns false
+ * when there is no owned key or no R2 binding; R2 errors propagate so the
+ * caller can handle them per post. */
+export async function deleteImage(env: DeckEnv, coverUrl: string, origin: string): Promise<boolean> {
+  const key = coverKeyFromUrl(coverUrl, origin)
+  if (!key || !env.IMAGES) return false
+  await env.IMAGES.delete(key)
+  return true
+}

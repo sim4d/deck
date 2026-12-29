@@ -4,7 +4,7 @@ import type { Scope } from '../../shared/types.js'
 import { authenticate, can, isOwner } from '../auth/index.js'
 import { newId, randomToken } from '../crypto.js'
 import { err, json, nowIso, type DeckEnv } from '../d1.js'
-import { decodeBase64Image, storeImage } from '../images.js'
+import { decodeBase64Image, deleteImage, storeImage } from '../images.js'
 
 /**
  * MCP over Streamable HTTP, hand-rolled (no SDK — the SDK's `agents`
@@ -73,6 +73,15 @@ const TOOLS: ToolDef[] = [
   {
     name: 'post_delete', description: 'Soft-delete a post.', scope: 'posts:write',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'purge_old_tickets',
+    description: 'Permanently delete soft-deleted city-ticket posts older than a grace period, including their R2 cover images, to free Cloudflare storage. Only touches posts already soft-deleted (deleted_at set) whose slug starts with city-morning-beijing- and whose deleted_at is older than `days`. Never touches live posts or non-ticket posts.',
+    scope: 'posts:write',
+    inputSchema: {
+      type: 'object',
+      properties: { days: { type: 'number', description: 'Grace period in days after soft-delete before a ticket is permanently purged (default 30, minimum 0)' } },
+    },
   },
   {
     name: 'share_create', description: 'Create a public share link for a post (owner only). Returns https://deck.sim4ai.com/p/<token>.', scope: 'owner',
@@ -194,6 +203,32 @@ async function callTool(env: DeckEnv, origin: string, name: string, args: Record
       if (!row) throw new Error('post not found')
       await env.DB.prepare('UPDATE posts SET deleted_at=?, version=version+1 WHERE id=?').bind(nowIso(), row.id as string).run()
       return { deleted: true, id: row.id }
+    }
+    case 'purge_old_tickets': {
+      const days = typeof args.days === 'number' && Number.isFinite(args.days) && args.days >= 0 ? args.days : 30
+      const cutoff = new Date(Date.now() - days * 86400000).toISOString()
+      const rows = await env.DB.prepare(
+        "SELECT * FROM posts WHERE deleted_at IS NOT NULL AND slug LIKE 'city-morning-beijing-%' AND deleted_at < ? ORDER BY deleted_at ASC",
+      ).bind(cutoff).all<Record<string, unknown>>()
+      const purged: Array<Record<string, unknown>> = []
+      for (const row of rows.results) {
+        const id = row.id as string
+        const slug = row.slug as string
+        const coverUrl = typeof row.cover_url === 'string' ? row.cover_url : ''
+        let coverDeleted = false
+        let coverError: string | undefined
+        try {
+          coverDeleted = await deleteImage(env, coverUrl, origin)
+        } catch (e) {
+          coverError = e instanceof Error ? e.message : String(e)
+        }
+        await env.DB.prepare('DELETE FROM shares WHERE post_id = ?').bind(id).run()
+        await env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(id).run()
+        const entry: Record<string, unknown> = { id, slug, cover_deleted: coverDeleted }
+        if (coverError !== undefined) entry.cover_error = coverError
+        purged.push(entry)
+      }
+      return { purged, count: purged.length }
     }
     case 'share_create': {
       const post = await getPostRow(env, String(args.post_id ?? ''))

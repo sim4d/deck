@@ -63,6 +63,13 @@ export class MockD1 implements D1Database {
         if (sql.includes('FROM shares WHERE post_id')) {
           return { results: db.shares.filter((r) => r.post_id === args[0]) as T[], success: true }
         }
+        if (sql.includes('FROM posts') && sql.includes('deleted_at IS NOT NULL') && sql.includes("slug LIKE 'city-morning-beijing-%'")) {
+          const cutoff = args[0] as string
+          const rows = db.posts
+            .filter((r) => r.deleted_at != null && typeof r.slug === 'string' && r.slug.startsWith('city-morning-beijing-') && (r.deleted_at as string) < cutoff)
+            .sort((a, b) => String(a.deleted_at).localeCompare(String(b.deleted_at)))
+          return { results: rows as T[], success: true }
+        }
         if (sql.includes('FROM posts')) {
           const rows = db.posts.filter((r) => !r.deleted_at)
           if (sql.includes("visibility = 'public'")) return { results: rows.filter((r) => r.visibility === 'public') as T[], success: true }
@@ -82,6 +89,12 @@ export class MockD1 implements D1Database {
           db.shares.push({ id: args[0], token: args[1], post_id: args[2], created_at: args[3], expires_at: args[4], revoked_at: null })
         } else if (sql.startsWith('INSERT INTO posts')) {
           db.posts.push({ id: args[0], slug: args[1], title: args[2], source_urls: args[3], discussion_urls: args[4], summary_url: args[5], summary_markdown: args[6], excerpt: args[7], tags: args[8], cover_url: args[9], visibility: args[10], version: 1, created_at: args[11], updated_at: args[12], deleted_at: null })
+        } else if (sql.startsWith('UPDATE posts SET deleted_at')) {
+          const p = db.posts.find((r) => r.id === args[1])
+          if (p) {
+            p.deleted_at = args[0]
+            p.version = ((p.version as number) ?? 1) + 1
+          }
         } else if (sql.startsWith('UPDATE posts SET')) {
           // REST + MCP post update bind order: slug, title, source_urls,
           // discussion_urls, summary_url, summary_markdown, excerpt, tags,
@@ -93,6 +106,10 @@ export class MockD1 implements D1Database {
             p.cover_url = args[8]; p.visibility = args[9]; p.updated_at = args[10]
             p.version = (p.version as number) + 1
           }
+        } else if (sql.startsWith('DELETE FROM shares WHERE post_id')) {
+          db.shares = db.shares.filter((r) => r.post_id !== args[0])
+        } else if (sql.startsWith('DELETE FROM posts WHERE id')) {
+          db.posts = db.posts.filter((r) => r.id !== args[0])
         }
         return { success: true }
       },

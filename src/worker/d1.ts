@@ -53,6 +53,7 @@ export interface R2Bucket {
     options?: R2PutOptions,
   ): Promise<unknown>
   get(key: string): Promise<R2ObjectBody | null>
+  delete(key: string): Promise<void>
 }
 
 /** Workers AI binding: the real `Ai` type lives in @cloudflare/workers-types,
