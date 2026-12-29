@@ -7,6 +7,8 @@ import { MockD1, type Row } from './mock-d1.js'
 import { MockR2 } from './mock-r2.js'
 
 const ORIGIN = 'https://deck.sim4ai.com'
+const TICKET_PREFIX = 'city-morning-beijing-'
+const BRIEFING_PREFIX = 'trend-briefing-'
 
 function seedPost(db: MockD1, overrides: Partial<Row> & { id: string; slug: string }) {
   const now = '2026-01-01T00:00:00.000Z'
@@ -52,7 +54,7 @@ function rpc(key: string, body: unknown) {
 async function callPurge(env: DeckEnv, key: string, args: Record<string, unknown> = {}) {
   const res = await handleMcp(rpc(key, {
     jsonrpc: '2.0', method: 'tools/call', id: 1,
-    params: { name: 'purge_old_tickets', arguments: args },
+    params: { name: 'purge_old_posts', arguments: args },
   }), env)
   const body = (await res.json()) as { result: Record<string, unknown> }
   return body.result
@@ -82,7 +84,7 @@ describe('coverKeyFromUrl / deleteImage', () => {
   })
 })
 
-describe('MCP purge_old_tickets', () => {
+describe('MCP purge_old_posts', () => {
   it('permanently deletes an old soft-deleted ticket and its R2 cover, plus share links', async () => {
     const { db, env, r2, key } = await setup()
     const coverUrl = `${ORIGIN}/img/img/11111111-1111-1111-1111-111111111111.webp`
@@ -91,7 +93,7 @@ describe('MCP purge_old_tickets', () => {
     seedPost(db, { id: 'old-ticket', slug: 'city-morning-beijing-2026-01-01', cover_url: coverUrl, deleted_at: daysAgo(45) })
     db.shares.push({ id: 'sh1', token: 'tok', post_id: 'old-ticket', created_at: daysAgo(50), expires_at: null, revoked_at: null })
 
-    const result = await callPurge(env, key)
+    const result = await callPurge(env, key, { prefix: TICKET_PREFIX })
     expect(result.isError).toBeUndefined()
     expect(result.structuredContent).toMatchObject({
       count: 1,
@@ -109,7 +111,7 @@ describe('MCP purge_old_tickets', () => {
     await r2.put(coverKey, new Uint8Array([1]))
     seedPost(db, { id: 'new-ticket', slug: 'city-morning-beijing-2026-02-01', cover_url: `${ORIGIN}/img/${coverKey}`, deleted_at: daysAgo(5) })
 
-    const result = await callPurge(env, key)
+    const result = await callPurge(env, key, { prefix: TICKET_PREFIX })
     expect(result.structuredContent).toEqual({ purged: [], count: 0 })
     expect(db.posts).toHaveLength(1)
     expect(r2.deleteCalls).toEqual([])
@@ -122,29 +124,61 @@ describe('MCP purge_old_tickets', () => {
     await r2.put(coverKey, new Uint8Array([1]))
     seedPost(db, { id: 'live-ticket', slug: 'city-morning-beijing-2025-01-01', cover_url: `${ORIGIN}/img/${coverKey}`, created_at: daysAgo(400), deleted_at: null })
 
-    const result = await callPurge(env, key, { days: 0 })
+    const result = await callPurge(env, key, { prefix: TICKET_PREFIX, days: 0 })
     expect(result.structuredContent).toEqual({ purged: [], count: 0 })
     expect(db.posts).toHaveLength(1)
     expect(r2.deleteCalls).toEqual([])
   })
 
-  it('does not purge a soft-deleted non-ticket post even if old', async () => {
+  it('does not purge a soft-deleted post with a non-matching prefix even if old', async () => {
     const { db, env, r2, key } = await setup()
     const coverKey = 'img/44444444-4444-4444-4444-444444444444.png'
     await r2.put(coverKey, new Uint8Array([1]))
     seedPost(db, { id: 'essay', slug: 'the-bitter-lesson-of-biology', cover_url: `${ORIGIN}/img/${coverKey}`, deleted_at: daysAgo(400) })
 
-    const result = await callPurge(env, key, { days: 0 })
+    const result = await callPurge(env, key, { prefix: TICKET_PREFIX, days: 0 })
     expect(result.structuredContent).toEqual({ purged: [], count: 0 })
     expect(db.posts).toHaveLength(1)
     expect(r2.deleteCalls).toEqual([])
   })
 
-  it('purges a soft-deleted ticket with no cover_url without touching R2', async () => {
+  it('purging trend-briefing- purges a briefing and its cover but not a ticket', async () => {
+    const { db, env, r2, key } = await setup()
+    const coverKey = 'img/55555555-5555-5555-5555-555555555555.webp'
+    await r2.put(coverKey, new Uint8Array([1]))
+    seedPost(db, { id: 'old-briefing', slug: 'trend-briefing-2026-01-01', cover_url: `${ORIGIN}/img/${coverKey}`, deleted_at: daysAgo(45) })
+    seedPost(db, { id: 'old-ticket', slug: 'city-morning-beijing-2026-01-01', deleted_at: daysAgo(45) })
+
+    const result = await callPurge(env, key, { prefix: BRIEFING_PREFIX })
+    expect(result.structuredContent).toMatchObject({
+      count: 1,
+      purged: [{ id: 'old-briefing', slug: 'trend-briefing-2026-01-01', cover_deleted: true }],
+    })
+    expect(db.posts.map((p) => p.id)).toEqual(['old-ticket'])
+    expect(r2.deleteCalls).toEqual([coverKey])
+  })
+
+  it('purging city-morning-beijing- purges a ticket but not a briefing', async () => {
+    const { db, env, r2, key } = await setup()
+    const coverKey = 'img/66666666-6666-6666-6666-666666666666.webp'
+    await r2.put(coverKey, new Uint8Array([1]))
+    seedPost(db, { id: 'old-ticket', slug: 'city-morning-beijing-2026-01-01', cover_url: `${ORIGIN}/img/${coverKey}`, deleted_at: daysAgo(45) })
+    seedPost(db, { id: 'old-briefing', slug: 'trend-briefing-2026-01-01', deleted_at: daysAgo(45) })
+
+    const result = await callPurge(env, key, { prefix: TICKET_PREFIX })
+    expect(result.structuredContent).toMatchObject({
+      count: 1,
+      purged: [{ id: 'old-ticket', slug: 'city-morning-beijing-2026-01-01', cover_deleted: true }],
+    })
+    expect(db.posts.map((p) => p.id)).toEqual(['old-briefing'])
+    expect(r2.deleteCalls).toEqual([coverKey])
+  })
+
+  it('purges a soft-deleted post with no cover_url without touching R2', async () => {
     const { db, env, r2, key } = await setup()
     seedPost(db, { id: 'no-cover', slug: 'city-morning-beijing-2026-01-02', cover_url: null, deleted_at: daysAgo(60) })
 
-    const result = await callPurge(env, key)
+    const result = await callPurge(env, key, { prefix: TICKET_PREFIX })
     expect(result.structuredContent).toMatchObject({
       count: 1,
       purged: [{ id: 'no-cover', slug: 'city-morning-beijing-2026-01-02', cover_deleted: false }],
@@ -153,11 +187,11 @@ describe('MCP purge_old_tickets', () => {
     expect(r2.deleteCalls).toEqual([])
   })
 
-  it('purges a soft-deleted ticket with an external cover_url without touching R2', async () => {
+  it('purges a soft-deleted post with an external cover_url without touching R2', async () => {
     const { db, env, r2, key } = await setup()
     seedPost(db, { id: 'ext-cover', slug: 'city-morning-beijing-2026-01-03', cover_url: 'https://cdn.example.com/img/img/outside.png', deleted_at: daysAgo(60) })
 
-    const result = await callPurge(env, key)
+    const result = await callPurge(env, key, { prefix: TICKET_PREFIX })
     expect(result.structuredContent).toMatchObject({
       count: 1,
       purged: [{ id: 'ext-cover', slug: 'city-morning-beijing-2026-01-03', cover_deleted: false }],
@@ -176,7 +210,7 @@ describe('MCP purge_old_tickets', () => {
     seedPost(db, { id: 'bad-ticket', slug: 'city-morning-beijing-2026-01-04', cover_url: `${ORIGIN}/img/${badKey}`, deleted_at: daysAgo(50) })
     seedPost(db, { id: 'good-ticket', slug: 'city-morning-beijing-2026-01-05', cover_url: `${ORIGIN}/img/${goodKey}`, deleted_at: daysAgo(40) })
 
-    const result = await callPurge(env, key)
+    const result = await callPurge(env, key, { prefix: TICKET_PREFIX })
     const structured = result.structuredContent as { count: number; purged: Array<Record<string, unknown>> }
     expect(structured.count).toBe(2)
     expect(structured.purged).toHaveLength(2)
@@ -199,7 +233,7 @@ describe('MCP purge_old_tickets', () => {
     // purge cutoff computed a moment later (same millisecond => `deleted_at < cutoff` is false).
     seedPost(db, { id: 'just-deleted', slug: 'city-morning-beijing-2026-02-02', cover_url: `${ORIGIN}/img/${coverKey}`, deleted_at: new Date(Date.now() - 1000).toISOString() })
 
-    const result = await callPurge(env, key, { days: 0 })
+    const result = await callPurge(env, key, { prefix: TICKET_PREFIX, days: 0 })
     expect(result.structuredContent).toMatchObject({
       count: 1,
       purged: [{ id: 'just-deleted', cover_deleted: true }],
@@ -211,24 +245,54 @@ describe('MCP purge_old_tickets', () => {
   it('treats negative or non-finite days as the 30-day default', async () => {
     const { db, env, key } = await setup()
     seedPost(db, { id: 'recent', slug: 'city-morning-beijing-2026-02-03', deleted_at: daysAgo(10) })
-    const result = await callPurge(env, key, { days: -5 })
+    const result = await callPurge(env, key, { prefix: TICKET_PREFIX, days: -5 })
     expect(result.structuredContent).toEqual({ purged: [], count: 0 })
     expect(db.posts).toHaveLength(1)
   })
 
-  it('is listed with posts:write scope', async () => {
+  it('rejects a missing prefix and purges nothing', async () => {
+    const { db, env, r2, key } = await setup()
+    const coverKey = 'img/88888888-8888-8888-8888-888888888888.webp'
+    await r2.put(coverKey, new Uint8Array([1]))
+    seedPost(db, { id: 'old-ticket', slug: 'city-morning-beijing-2026-01-01', cover_url: `${ORIGIN}/img/${coverKey}`, deleted_at: daysAgo(45) })
+
+    const result = await callPurge(env, key, { days: 0 })
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain('prefix is required')
+    expect(db.posts).toHaveLength(1)
+    expect(r2.deleteCalls).toEqual([])
+  })
+
+  it('rejects invalid prefixes and purges nothing', async () => {
+    const { db, env, r2, key } = await setup()
+    const coverKey = 'img/99999999-9999-9999-9999-999999999999.webp'
+    await r2.put(coverKey, new Uint8Array([1]))
+    seedPost(db, { id: 'old-ticket', slug: 'city-morning-beijing-2026-01-01', cover_url: `${ORIGIN}/img/${coverKey}`, deleted_at: daysAgo(45) })
+    seedPost(db, { id: 'old-briefing', slug: 'trend-briefing-2026-01-01', deleted_at: daysAgo(45) })
+
+    for (const prefix of ['', '%', 'city-morning-beijing-%', 'City-Morning', 'trend_briefing']) {
+      const result = await callPurge(env, key, { prefix, days: 0 })
+      expect(result.isError).toBe(true)
+      expect(JSON.stringify(result.content)).toContain('prefix is required')
+      expect(db.posts).toHaveLength(2)
+      expect(r2.deleteCalls).toEqual([])
+    }
+  })
+
+  it('is listed with posts:write scope and the old tool name is gone', async () => {
     const { env, key, readKey } = await setup()
     const writeList = await handleMcp(rpc(key, { jsonrpc: '2.0', method: 'tools/list', id: 1 }), env)
     const writeBody = (await writeList.json()) as { result: { tools: Array<{ name: string; description: string }> } }
-    const tool = writeBody.result.tools.find((t) => t.name === 'purge_old_tickets')
+    const tool = writeBody.result.tools.find((t) => t.name === 'purge_old_posts')
     expect(tool).toBeTruthy()
-    expect(tool!.description).toContain('city-ticket')
+    expect(tool!.description).toContain('prefix')
+    expect(writeBody.result.tools.map((t) => t.name)).not.toContain('purge_old_tickets')
 
     const readList = await handleMcp(rpc(readKey, { jsonrpc: '2.0', method: 'tools/list', id: 2 }), env)
     const readBody = (await readList.json()) as { result: { tools: Array<{ name: string }> } }
-    expect(readBody.result.tools.map((t) => t.name)).not.toContain('purge_old_tickets')
+    expect(readBody.result.tools.map((t) => t.name)).not.toContain('purge_old_posts')
 
-    const forbidden = await callPurge(env, readKey)
+    const forbidden = await callPurge(env, readKey, { prefix: TICKET_PREFIX })
     expect(forbidden.isError).toBe(true)
   })
 })

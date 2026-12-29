@@ -75,12 +75,16 @@ const TOOLS: ToolDef[] = [
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
   },
   {
-    name: 'purge_old_tickets',
-    description: 'Permanently delete soft-deleted city-ticket posts older than a grace period, including their R2 cover images, to free Cloudflare storage. Only touches posts already soft-deleted (deleted_at set) whose slug starts with city-morning-beijing- and whose deleted_at is older than `days`. Never touches live posts or non-ticket posts.',
+    name: 'purge_old_posts',
+    description: 'Permanently delete soft-deleted posts older than a grace period, including their R2 cover images, to free Cloudflare storage. Only touches posts already soft-deleted (deleted_at set) whose slug starts with `prefix` and whose deleted_at is older than `days`. Never touches live posts or posts with a different slug prefix.',
     scope: 'posts:write',
     inputSchema: {
       type: 'object',
-      properties: { days: { type: 'number', description: 'Grace period in days after soft-delete before a ticket is permanently purged (default 30, minimum 0)' } },
+      properties: {
+        prefix: { type: 'string', description: 'Slug prefix to purge, e.g. city-morning-beijing- or trend-briefing-' },
+        days: { type: 'number', description: 'Grace period in days after soft-delete before a post is permanently purged (default 30, minimum 0)' },
+      },
+      required: ['prefix'],
     },
   },
   {
@@ -204,12 +208,16 @@ async function callTool(env: DeckEnv, origin: string, name: string, args: Record
       await env.DB.prepare('UPDATE posts SET deleted_at=?, version=version+1 WHERE id=?').bind(nowIso(), row.id as string).run()
       return { deleted: true, id: row.id }
     }
-    case 'purge_old_tickets': {
+    case 'purge_old_posts': {
+      if (typeof args.prefix !== 'string' || !args.prefix || !/^[a-z0-9-]+$/.test(args.prefix)) {
+        throw new Error('prefix is required and must be a lowercase slug prefix like city-morning-beijing-')
+      }
+      const prefix = args.prefix
       const days = typeof args.days === 'number' && Number.isFinite(args.days) && args.days >= 0 ? args.days : 30
       const cutoff = new Date(Date.now() - days * 86400000).toISOString()
       const rows = await env.DB.prepare(
-        "SELECT * FROM posts WHERE deleted_at IS NOT NULL AND slug LIKE 'city-morning-beijing-%' AND deleted_at < ? ORDER BY deleted_at ASC",
-      ).bind(cutoff).all<Record<string, unknown>>()
+        'SELECT * FROM posts WHERE deleted_at IS NOT NULL AND slug LIKE ? AND deleted_at < ? ORDER BY deleted_at ASC',
+      ).bind(`${prefix}%`, cutoff).all<Record<string, unknown>>()
       const purged: Array<Record<string, unknown>> = []
       for (const row of rows.results) {
         const id = row.id as string

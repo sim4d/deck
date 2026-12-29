@@ -63,10 +63,12 @@ export class MockD1 implements D1Database {
         if (sql.includes('FROM shares WHERE post_id')) {
           return { results: db.shares.filter((r) => r.post_id === args[0]) as T[], success: true }
         }
-        if (sql.includes('FROM posts') && sql.includes('deleted_at IS NOT NULL') && sql.includes("slug LIKE 'city-morning-beijing-%'")) {
-          const cutoff = args[0] as string
+        if (sql.includes('FROM posts') && sql.includes('deleted_at IS NOT NULL') && sql.includes('slug LIKE ?')) {
+          const like = args[0] as string
+          const prefix = like.endsWith('%') ? like.slice(0, -1) : like
+          const cutoff = args[1] as string
           const rows = db.posts
-            .filter((r) => r.deleted_at != null && typeof r.slug === 'string' && r.slug.startsWith('city-morning-beijing-') && (r.deleted_at as string) < cutoff)
+            .filter((r) => r.deleted_at != null && typeof r.slug === 'string' && r.slug.startsWith(prefix) && (r.deleted_at as string) < cutoff)
             .sort((a, b) => String(a.deleted_at).localeCompare(String(b.deleted_at)))
           return { results: rows as T[], success: true }
         }
