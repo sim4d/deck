@@ -4,6 +4,7 @@ import type { Scope } from '../../shared/types.js'
 import { authenticate, can, isOwner } from '../auth/index.js'
 import { newId, randomToken } from '../crypto.js'
 import { err, json, nowIso, type DeckEnv } from '../d1.js'
+import { decodeBase64Image, storeImage } from '../images.js'
 
 /**
  * MCP over Streamable HTTP, hand-rolled (no SDK — the SDK's `agents`
@@ -37,16 +38,19 @@ const TOOLS: ToolDef[] = [
     inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Post id or slug' } }, required: ['id'] },
   },
   {
-    name: 'post_create', description: 'Create a post (one tile). title and at least one source_urls entry are required. summary_markdown is the full Chinese summary text; summary_url is the link to the external markdown file, if any.', scope: 'posts:write',
+    name: 'post_create', description: 'Create a post (one tile). A text post needs title + at least one source_urls entry; a picture post needs only title + an image (image_base64 + image_mime, or cover_url for an already-hosted image). summary_markdown is the full Chinese summary text; summary_url is the link to the external markdown file, if any.', scope: 'posts:write',
     inputSchema: {
       type: 'object',
       properties: {
         title: { type: 'string' }, source_urls: { type: 'array', items: { type: 'string' } },
         discussion_urls: { type: 'array', items: { type: 'string' } }, summary_url: { type: 'string' },
         summary_markdown: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } },
-        cover_url: { type: 'string' }, visibility: { type: 'string', enum: ['private', 'public'] },
+        cover_url: { type: 'string' },
+        image_base64: { type: 'string', description: 'Picture post image bytes, base64-encoded (JPEG/PNG/WebP/GIF/AVIF)' },
+        image_mime: { type: 'string', description: 'MIME type of image_base64, e.g. image/png' },
+        visibility: { type: 'string', enum: ['private', 'public'] },
       },
-      required: ['title', 'source_urls'],
+      required: ['title'],
     },
   },
   {
@@ -59,6 +63,8 @@ const TOOLS: ToolDef[] = [
         source_urls: { type: 'array', items: { type: 'string' } }, discussion_urls: { type: 'array', items: { type: 'string' } },
         summary_url: { type: 'string' }, summary_markdown: { type: 'string' },
         tags: { type: 'array', items: { type: 'string' } }, cover_url: { type: 'string' },
+        image_base64: { type: 'string', description: 'Replacement picture bytes, base64-encoded' },
+        image_mime: { type: 'string', description: 'MIME type of image_base64, e.g. image/png' },
         visibility: { type: 'string', enum: ['private', 'public'] },
       },
       required: ['id', 'version'],
@@ -95,6 +101,27 @@ async function uniqueSlug(env: DeckEnv, base: string): Promise<string> {
 
 type McpResult = Record<string, unknown>
 
+/** Upload image_base64 via the shared helper and replace it with cover_url. */
+async function withUploadedImage(
+  env: DeckEnv,
+  origin: string,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const out = { ...args }
+  if (out.image_base64 !== undefined) {
+    if (typeof out.image_base64 !== 'string' || !out.image_base64) throw new Error('image_base64 must be a non-empty base64 string')
+    if (typeof out.image_mime !== 'string' || !out.image_mime) throw new Error('image_mime is required with image_base64')
+    const bytes = decodeBase64Image(out.image_base64)
+    if (!bytes) throw new Error('invalid image_base64')
+    const stored = await storeImage(env, bytes, out.image_mime, origin)
+    if (!stored.ok) throw new Error(stored.error)
+    out.cover_url = stored.url
+  }
+  delete out.image_base64
+  delete out.image_mime
+  return out
+}
+
 async function callTool(env: DeckEnv, origin: string, name: string, args: Record<string, unknown>): Promise<McpResult> {
   switch (name) {
     case 'deck_overview': {
@@ -124,7 +151,7 @@ async function callTool(env: DeckEnv, origin: string, name: string, args: Record
       return { post: rowToPost(row) }
     }
     case 'post_create': {
-      const v = validatePostInput(args)
+      const v = validatePostInput(await withUploadedImage(env, origin, args))
       if (!v.ok) throw new Error(v.error)
       const id = newId()
       const now = nowIso()
@@ -142,16 +169,17 @@ async function callTool(env: DeckEnv, origin: string, name: string, args: Record
       const existing = rowToPost(row)
       if (typeof args.version !== 'number') throw new Error('version is required')
       if (args.version !== existing.version) throw new Error(`stale version — current version is ${existing.version}`)
+      const updateArgs = await withUploadedImage(env, origin, args)
       let newSlug = existing.slug
-      if (args.slug !== undefined) {
-        if (!isValidSlug(args.slug)) throw new Error('slug must be lowercase ascii words joined by single dashes')
-        newSlug = args.slug
+      if (updateArgs.slug !== undefined) {
+        if (!isValidSlug(updateArgs.slug)) throw new Error('slug must be lowercase ascii words joined by single dashes')
+        newSlug = updateArgs.slug
         if (newSlug !== existing.slug) {
           const clash = await env.DB.prepare('SELECT id FROM posts WHERE slug = ? AND id != ?').bind(newSlug, existing.id).first()
           if (clash) throw new Error('slug already in use')
         }
       }
-      const merged = { ...existing, ...args }
+      const merged = { ...existing, ...updateArgs }
       delete (merged as Record<string, unknown>).version
       const v = validatePostInput(merged)
       if (!v.ok) throw new Error(v.error)
@@ -212,7 +240,7 @@ export async function handleMcp(request: Request, env: DeckEnv): Promise<Respons
       protocolVersion: typeof requested === 'string' ? requested : '2025-06-18',
       capabilities: { tools: {} },
       serverInfo: { name: 'deck', version: '0.1.0' },
-      instructions: 'Deck: one tile per post. Use post_create with title, source_urls, and summary_markdown (Chinese summary). Use share_create (owner only) for a public link.',
+      instructions: 'Deck: one tile per post. Use post_create with title and either source_urls + summary_markdown (Chinese summary) or a picture (image_base64 + image_mime, or cover_url for an already-hosted image). Use share_create (owner only) for a public link.',
     })
   }
   if (method === 'ping') return result({})

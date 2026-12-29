@@ -24,7 +24,10 @@ title, or to 8 hex chars from the post id.
 1. Fork or clone this repo into your GitHub account.
 2. Create the D1 database: Cloudflare dashboard → Storage & Databases →
    D1 → Create database, and name it `deck`. The Worker creates the
-   schema itself on first request (`src/worker/schema.sql`).
+   schema itself on first request (`src/worker/schema.sql`). Also create
+   the R2 bucket: Cloudflare dashboard → R2 Object Storage → Create
+   bucket, named `deck-images` (uploads are bound to it by name in
+   `wrangler.jsonc`).
 3. Cloudflare dashboard → Workers & Pages → Create → connect the repo.
    Build command: empty. Deploy command: `npm run deploy`. Turn preview
    deployments off.
@@ -88,6 +91,9 @@ your agent:
 >   `discussion_urls`: the discussion thread (e.g. Hacker News) if there
 >   is one. `summary_url`: the link to the external markdown file, if you
 >   have one. `tags`: a few topic tags.
+> - Picture post: just the image (or its URL) and a title — upload it
+>   with `image_base64` + `image_mime`, or pass `cover_url` for an
+>   already-hosted image; `source_urls` may be omitted.
 > - New posts are private by default; set `visibility` to `public` only
 >   when I say to share it.
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ClipboardEvent, type DragEvent } from 'react'
 import { renderMarkdown } from '../shared/markdown.js'
 import type { ApiKeyInfo, Post, PostInput } from '../shared/types.js'
 import { api, type PublicPostSummary } from './api.js'
@@ -145,6 +145,14 @@ export default function App() {
                     setView({ kind: 'detail', ref: p.slug })
                   }}
                 >
+                  {p.cover_url && (
+                    <img
+                      src={p.cover_url}
+                      alt={p.title}
+                      loading="lazy"
+                      style={{ display: 'block', width: 'calc(100% + 2rem)', margin: '-1rem -1rem .75rem -1rem', aspectRatio: '16 / 9', objectFit: 'cover', borderTopLeftRadius: '15px', borderTopRightRadius: '15px' }}
+                    />
+                  )}
                   <p style={{ color: 'var(--signal-text)', fontSize: '.75rem', letterSpacing: '.15em' }}>
                     {p.created_at.slice(0, 10)} {p.tags.map((t) => `#${t}`).join(' ')}
                   </p>
@@ -232,11 +240,19 @@ function PostPage({ post, onBack }: { post: Post; onBack: () => void }) {
         <LinkRows label="DISCUSSION" urls={post.discussion_urls} />
         {post.summary_url && <LinkRows label="SUMMARY FILE" urls={[post.summary_url]} />}
       </header>
+      {post.cover_url && (
+        <img
+          src={post.cover_url}
+          alt={post.title}
+          className="mb-6 w-full rounded-2xl border"
+          style={{ display: 'block', aspectRatio: '16 / 9', objectFit: 'cover', borderColor: 'var(--outline)' }}
+        />
+      )}
       {post.summary_markdown ? (
         <main className="markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(post.summary_markdown) }} />
-      ) : (
+      ) : !post.cover_url ? (
         <p style={{ color: 'var(--secondary)' }}>No summary stored in the deck — open the summary file link above.</p>
-      )}
+      ) : null}
     </div>
   )
 }
@@ -375,6 +391,14 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
                     setView({ kind: 'detail', slug: p.slug })
                   }}
                 >
+                  {p.cover_url && (
+                    <img
+                      src={p.cover_url}
+                      alt={p.title}
+                      loading="lazy"
+                      style={{ display: 'block', width: 'calc(100% + 2rem)', margin: '-1rem -1rem .75rem -1rem', aspectRatio: '16 / 9', objectFit: 'cover', borderTopLeftRadius: '15px', borderTopRightRadius: '15px' }}
+                    />
+                  )}
                   <p style={{ color: 'var(--signal-text)', fontSize: '.75rem', letterSpacing: '.15em' }}>
                     {p.created_at.slice(0, 10)} {p.tags.map((t) => `#${t}`).join(' ')}
                   </p>
@@ -457,6 +481,12 @@ function Archive({ posts, onOpen }: { posts: ArchivePost[]; onOpen: (p: ArchiveP
   )
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 function PostForm({ postRef, onDone, onCancel }: { postRef?: string; onDone: () => void; onCancel: () => void }) {
   const [post, setPost] = useState<Post | null>(null)
   const [title, setTitle] = useState('')
@@ -465,6 +495,10 @@ function PostForm({ postRef, onDone, onCancel }: { postRef?: string; onDone: () 
   const [discussion, setDiscussion] = useState('')
   const [summary, setSummary] = useState('')
   const [tags, setTags] = useState('')
+  const [coverUrl, setCoverUrl] = useState('')
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [previewUrl, setPreviewUrl] = useState('')
+  const [dragging, setDragging] = useState(false)
   const [isPublic, setIsPublic] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -473,21 +507,65 @@ function PostForm({ postRef, onDone, onCancel }: { postRef?: string; onDone: () 
       setPost(post); setTitle(post.title); setSlug(post.slug); setSource(joinLines(post.source_urls)); setDiscussion(joinLines(post.discussion_urls))
       setSummary(post.summary_markdown); setTags(post.tags.join(', '))
       setIsPublic(post.visibility === 'public')
+      setCoverUrl(post.cover_url ?? '')
     })
   }, [postRef])
+  useEffect(() => {
+    if (!imageFile) { setPreviewUrl(''); return }
+    const url = URL.createObjectURL(imageFile)
+    setPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [imageFile])
   // Autosave draft locally only (never to the server until Save).
   useEffect(() => {
     if (!postRef) localStorage.setItem('deck-draft', JSON.stringify({ title, source, discussion, summary, tags }))
   }, [postRef, title, source, discussion, summary, tags])
+  function chooseFile(file: File | null | undefined) {
+    if (!file) return
+    if (file.type && !file.type.startsWith('image/')) {
+      setError('Please choose an image file (JPEG, PNG, WebP, GIF or AVIF).')
+      return
+    }
+    setError('')
+    setImageFile(file)
+    setCoverUrl('')
+  }
+  function clearPicture() {
+    setImageFile(null)
+    setCoverUrl('')
+  }
+  function onPaste(e: ClipboardEvent<HTMLDivElement>) {
+    const items = e.clipboardData?.items
+    if (!items) return
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]
+      if (item && item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile()
+        if (file) { e.preventDefault(); chooseFile(file); return }
+      }
+    }
+  }
+  function onDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault()
+    setDragging(false)
+    const file = e.dataTransfer.files?.[0]
+    if (file) chooseFile(file)
+  }
   async function save() {
     setError('')
-    const input: PostInput = {
-      title, source_urls: splitLines(source), discussion_urls: splitLines(discussion),
-      summary_markdown: summary,
-      tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
-      visibility: isPublic ? 'public' : 'private',
-    }
     try {
+      let finalCoverUrl: string | null = coverUrl.trim() || null
+      if (imageFile) {
+        const uploaded = await api.uploadImage(imageFile)
+        finalCoverUrl = uploaded.url
+      }
+      const input: PostInput = {
+        title, source_urls: splitLines(source), discussion_urls: splitLines(discussion),
+        summary_markdown: summary,
+        tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
+        cover_url: finalCoverUrl,
+        visibility: isPublic ? 'public' : 'private',
+      }
       if (postRef && post) await api.updatePost(postRef, { ...input, slug: slug.trim() || post.slug, version: post.version })
       else await api.createPost(input)
       localStorage.removeItem('deck-draft')
@@ -495,14 +573,50 @@ function PostForm({ postRef, onDone, onCancel }: { postRef?: string; onDone: () 
     } catch (e) { setError(e instanceof Error ? e.message : 'save failed') }
   }
   return (
-    <div className="tile p-4">
+    <div className="tile p-4" onPaste={onPaste}>
       <h2 className="mb-4 text-lg font-bold">{postRef ? 'EDIT POST' : 'NEW POST'}</h2>
       <label className="mb-3 block">TITLE *<input className="input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       {postRef && <label className="mb-3 block">SLUG / 链接后缀 — changing this changes the post's URL<input className="input mt-1" value={slug} onChange={(e) => setSlug(e.target.value)} /></label>}
-      <label className="mb-3 block">SOURCE URLS — one per line *<textarea className="input mt-1" rows={3} value={source} onChange={(e) => setSource(e.target.value)} placeholder="https://…article or video" /></label>
+      <label className="mb-3 block">SOURCE URLS — one per line (required unless a picture is attached)<textarea className="input mt-1" rows={3} value={source} onChange={(e) => setSource(e.target.value)} placeholder="https://…article or video" /></label>
       <label className="mb-3 block">DISCUSSION URLS — one per line<textarea className="input mt-1" rows={2} value={discussion} onChange={(e) => setDiscussion(e.target.value)} placeholder="https://news.ycombinator.com/item?id=…" /></label>
       <label className="mb-3 block">SUMMARY MARKDOWN — full Chinese summary (stored in the deck)<textarea className="input mt-1" rows={14} value={summary} onChange={(e) => setSummary(e.target.value)} /></label>
       <label className="mb-3 block">TAGS — comma separated<input className="input mt-1" value={tags} onChange={(e) => setTags(e.target.value)} /></label>
+      <div className="mb-3">
+        <p className="mb-1">PICTURE — drop an image, paste from clipboard, or choose a file (max 10 MB)</p>
+        <div
+          className="rounded-xl border border-dashed p-4 text-center"
+          style={{ borderColor: dragging ? 'var(--primary)' : 'var(--outline)', background: 'var(--surface)' }}
+          onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          tabIndex={0}
+        >
+          <input type="file" accept="image/*" onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = '' }} />
+          <p className="mt-2 text-sm" style={{ color: 'var(--secondary)' }}>Drag an image here or paste it from the clipboard.</p>
+        </div>
+        {imageFile && previewUrl && (
+          <div className="mt-3">
+            <img src={previewUrl} alt="Selected picture preview" style={{ display: 'block', maxWidth: '100%', maxHeight: '16rem', borderRadius: '12px', border: '1px solid var(--outline)' }} />
+            <p className="mt-1 text-sm">{imageFile.name} · {formatBytes(imageFile.size)}</p>
+          </div>
+        )}
+        {!imageFile && coverUrl && (
+          <div className="mt-3">
+            <img src={coverUrl} alt="Current picture" style={{ display: 'block', maxWidth: '100%', maxHeight: '16rem', borderRadius: '12px', border: '1px solid var(--outline)' }} />
+          </div>
+        )}
+        {(imageFile || coverUrl) && (
+          <button type="button" className="btn-ghost mt-2 px-3 py-2" onClick={clearPicture}>REMOVE PICTURE</button>
+        )}
+        <label className="mb-1 mt-3 block">or paste an image URL
+          <input
+            className="input mt-1"
+            value={coverUrl}
+            onChange={(e) => { setCoverUrl(e.target.value); if (e.target.value) setImageFile(null) }}
+            placeholder="https://…image.jpg"
+          />
+        </label>
+      </div>
       <label className="mb-3 flex items-start gap-2">
         <input type="checkbox" className="mt-1" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
         <span>PUBLIC / 公开 — anyone can read this post without logging in. Leave unchecked to keep it private (owner only).</span>

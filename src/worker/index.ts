@@ -6,6 +6,7 @@ import { handleMcp } from './routes/mcp.js'
 import { handlePosts } from './routes/posts.js'
 import { handlePublicApi } from './routes/public.js'
 import { handlePublicPost, handlePublicShare, NOT_FOUND_HTML, PUBLIC_HEADERS } from './routes/share.js'
+import { handleImage, handleUploads } from './routes/uploads.js'
 import { ensureSchema } from './schema.js'
 
 export default {
@@ -23,6 +24,9 @@ export default {
       const token = decodeURIComponent(pathname.slice(3).split('/')[0] ?? '')
       if (!token) return err(404, 'not found')
       return handlePublicShare(request, env, token)
+    }
+    if (request.method === 'GET' && pathname.startsWith('/img/')) {
+      return handleImage(request, env, pathname)
     }
     if (request.method === 'GET' && pathname.startsWith('/pub/')) {
       const parts = pathname.slice(5).split('/')
@@ -63,6 +67,10 @@ export default {
     // view (shares.map on undefined) and blank the whole app.
     if (pathname.startsWith('/api/v1/api-keys') || pathname.includes('/shares')) {
       return handleAdmin(request, env, pathname)
+    }
+    if (pathname === '/api/v1/uploads') {
+      const auth = await authenticate(request, env)
+      return handleUploads(request, env, auth)
     }
     if (pathname.startsWith('/api/v1/posts')) {
       const auth = await authenticate(request, env)

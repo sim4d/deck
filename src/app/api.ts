@@ -33,6 +33,14 @@ export const api = {
   },
   getPost: (id: string) => req<{ post: Post }>(`/api/v1/posts/${encodeURIComponent(id)}`),
   createPost: (input: PostInput) => req<{ post: Post }>('/api/v1/posts', { method: 'POST', body: JSON.stringify(input) }),
+  uploadImage: async (file: File): Promise<{ url: string; key: string }> => {
+    const form = new FormData()
+    form.append('file', file)
+    const res = await fetch('/api/v1/uploads', { method: 'POST', credentials: 'include', body: form })
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+    if (!res.ok) throw new Error((data.error as string) || `upload failed (${res.status})`)
+    return data as { url: string; key: string }
+  },
   updatePost: (id: string, input: PostInput & { version: number; slug?: string }) =>
     req<{ post: Post }>(`/api/v1/posts/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   deletePost: (id: string) => req<{ deleted: boolean }>(`/api/v1/posts/${encodeURIComponent(id)}`, { method: 'DELETE' }),

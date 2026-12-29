@@ -30,6 +30,29 @@ export interface DeckEnv {
    * deploys without the binding keep working — slug translation falls back
    * when it is absent. */
   AI?: AiBinding
+  /** R2 bucket binding (wrangler.jsonc `r2_buckets`); optional so tests and
+   * deploys without a bucket keep working — picture upload returns a clear
+   * error when it is absent. */
+  IMAGES?: R2Bucket
+}
+
+/** Minimal R2 typing, matching the real binding for the methods the Worker
+ * uses. The real types live in @cloudflare/workers-types, which this lean
+ * repo does not install. */
+export interface R2PutOptions {
+  httpMetadata?: { contentType?: string }
+}
+export interface R2ObjectBody {
+  arrayBuffer(): Promise<ArrayBuffer>
+  httpMetadata?: { contentType?: string }
+}
+export interface R2Bucket {
+  put(
+    key: string,
+    value: ArrayBuffer | ArrayBufferView | string,
+    options?: R2PutOptions,
+  ): Promise<unknown>
+  get(key: string): Promise<R2ObjectBody | null>
 }
 
 /** Workers AI binding: the real `Ai` type lives in @cloudflare/workers-types,

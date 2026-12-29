@@ -81,6 +81,41 @@ describe('public post pages (banner + markdown + return)', () => {
     expect(priv.status).toBe(404)
     expect(await priv.text()).toBe(await missing.text())
   })
+  it('renders a picture after the banner and before the summary, and a picture-only post has no empty-summary fallback', async () => {
+    const { db, env } = setup()
+    db.posts.push({
+      id: 'pic-1', slug: 'picture-post', title: 'Sunrise <798>', source_urls: JSON.stringify([]),
+      discussion_urls: JSON.stringify([]), summary_url: null, summary_markdown: '# 图片摘要',
+      excerpt: '图片摘要', tags: JSON.stringify(['photo']),
+      cover_url: 'https://deck.sim4ai.com/img/img/a.webp?x=1&y=2', visibility: 'public', version: 1,
+      created_at: '2026-12-28T00:00:00.000Z', updated_at: '2026-12-28T00:00:00.000Z', deleted_at: null,
+    })
+    db.posts.push({
+      id: 'pic-2', slug: 'picture-only', title: 'Picture only', source_urls: JSON.stringify([]),
+      discussion_urls: JSON.stringify([]), summary_url: null, summary_markdown: '',
+      excerpt: '', tags: JSON.stringify([]),
+      cover_url: 'https://deck.sim4ai.com/img/img/b.webp', visibility: 'public', version: 1,
+      created_at: '2026-12-28T00:00:00.000Z', updated_at: '2026-12-28T00:00:00.000Z', deleted_at: null,
+    })
+    db.shares.push({ id: 's-pic', token: 'pictoken', post_id: 'pic-2', created_at: '2026-12-28T00:00:00.000Z', expires_at: null, revoked_at: null })
+
+    const pub = await handlePublicPost(new Request('https://deck.sim4ai.com/pub/2026/12/picture-post'), env, '2026', '12', 'picture-post')
+    const html = await pub.text()
+    const img = '<img class="cover-image" src="https://deck.sim4ai.com/img/img/a.webp?x=1&amp;y=2" alt="Sunrise &lt;798&gt;"'
+    expect(html).toContain(img)
+    expect(html.indexOf(img)).toBeGreaterThan(html.indexOf('</header>'))
+    expect(html.indexOf(img)).toBeLessThan(html.indexOf('<main>'))
+
+    const only = await handlePublicPost(new Request('https://deck.sim4ai.com/pub/2026/12/picture-only'), env, '2026', '12', 'picture-only')
+    const onlyHtml = await only.text()
+    expect(onlyHtml).toContain('<img class="cover-image" src="https://deck.sim4ai.com/img/img/b.webp" alt="Picture only"')
+    expect(onlyHtml).not.toContain('No summary stored in the deck')
+
+    const share = await handlePublicShare(new Request('https://deck.sim4ai.com/p/pictoken'), env, 'pictoken')
+    const shareHtml = await share.text()
+    expect(shareHtml).toContain('<img class="cover-image" src="https://deck.sim4ai.com/img/img/b.webp" alt="Picture only"')
+    expect(shareHtml).not.toContain('No summary stored in the deck')
+  })
   it('/p/:token uses the same page layout (banner, links, return, rendered summary)', async () => {
     const { env } = setup()
     const res = await handlePublicShare(new Request('https://deck.sim4ai.com/p/goodtoken123'), env, 'goodtoken123')

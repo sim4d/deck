@@ -18,8 +18,27 @@ describe('validatePostInput', () => {
   it('rejects a missing title', () => {
     expect(validatePostInput({ ...good, title: '  ' }).ok).toBe(false)
   })
-  it('rejects empty source_urls', () => {
+  it('rejects empty source_urls when there is no picture', () => {
     expect(validatePostInput({ ...good, source_urls: [] }).ok).toBe(false)
+  })
+  it('accepts a picture-only post (title + cover_url, no source_urls)', () => {
+    const r = validatePostInput({ title: 'Beijing 798 sunrise', cover_url: 'https://deck.sim4ai.com/img/img/a.webp' })
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.value.source_urls).toEqual([])
+      expect(r.value.cover_url).toBe('https://deck.sim4ai.com/img/img/a.webp')
+    }
+    expect(validatePostInput({ title: 'Pic', source_urls: [], cover_url: 'https://example.com/p.png' }).ok).toBe(true)
+  })
+  it('rejects a post with neither source_urls nor cover_url', () => {
+    const r = validatePostInput({ title: 'Nothing here' })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.error).toMatch(/at least one source URL or a picture/i)
+  })
+  it('rejects a bad cover_url', () => {
+    expect(validatePostInput({ ...good, cover_url: 'javascript:alert(1)' }).ok).toBe(false)
+    expect(validatePostInput({ ...good, cover_url: 'not-a-url' }).ok).toBe(false)
+    expect(validatePostInput({ title: 'Pic', cover_url: 'ftp://example.com/p.png' }).ok).toBe(false)
   })
   it('rejects non-http source urls', () => {
     expect(validatePostInput({ ...good, source_urls: ['javascript:alert(1)'] }).ok).toBe(false)

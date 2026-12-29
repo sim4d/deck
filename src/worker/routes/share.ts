@@ -32,7 +32,11 @@ export const PUBLIC_HEADERS = {
  *      by type, is a real <a>, and shows its FULL URL as selectable text
  *      — so the page is shareable as-is. The only copy button is the
  *      title-line COPY LINK, which copies the post's own URL.
- *   3. Markdown area — the stored summary_markdown, sanitised HTML.
+ *   3. Picture — when cover_url is set, the picture full column width,
+ *      between the banner and the summary. A picture-only post has no
+ *      markdown and no fallback text.
+ *   4. Markdown area — the stored summary_markdown, sanitised HTML (or a
+ *      plain fallback when there is neither summary nor picture).
  * The only inline script is the copy-button handler (no external JS,
  * no app JS, no tracking).
  */
@@ -53,6 +57,14 @@ export function renderPostPage(post: Post, opts: { backHref?: string; canonicalU
     ? `<div class="link-row"><span class="link-label">SUMMARY FILE</span><a class="link-url" href="${escapeHtml(post.summary_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(post.summary_url)}</a></div>`
     : ''
   const tags = post.tags.length ? ` · ${post.tags.map((t) => `#${escapeHtml(t)}`).join(' ')}` : ''
+  const coverImage = post.cover_url
+    ? `<img class="cover-image" src="${escapeHtml(post.cover_url)}" alt="${escapeHtml(post.title)}" loading="lazy">`
+    : ''
+  const content = post.summary_markdown
+    ? `<main>${renderMarkdown(post.summary_markdown)}</main>`
+    : post.cover_url
+      ? ''
+      : `<p style="color:var(--muted)">No summary stored in the deck — open the summary file link above.</p>`
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -108,6 +120,7 @@ main code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;backg
 main pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--surface);border:1px solid var(--outline);border-radius:12px;padding:1rem;overflow:auto}
 main pre code{background:none;border:0;padding:0;font-size:inherit}
 main blockquote{border-left:4px solid var(--primary);background:var(--surface);border-radius:0 12px 12px 12px;margin:1rem 0;padding:.5rem 1rem;color:var(--ink)}
+.cover-image{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--outline);border-radius:16px;margin:0 0 2rem}
 </style>
 </head><body>
 <div class="column">
@@ -120,7 +133,8 @@ ${linkRow('SOURCE', post.source_urls)}
 ${linkRow('DISCUSSION', post.discussion_urls)}
 ${summaryLink}
 </header>
-<main>${renderMarkdown(post.summary_markdown)}</main>
+${coverImage}
+${content}
 </div>
 <script>
 document.querySelectorAll('.copy-btn').forEach(function (btn) {

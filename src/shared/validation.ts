@@ -92,8 +92,7 @@ export function validatePostInput(input: unknown): { ok: true; value: ValidatedP
   if (typeof o.title !== 'string' || !o.title.trim() || o.title.trim().length > MAX_TITLE)
     return { ok: false, error: 'title is required (max 300 chars)' }
   const source_urls = cleanUrls(o.source_urls)
-  if (source_urls === null || source_urls.length === 0)
-    return { ok: false, error: 'source_urls must be a non-empty list of http(s) URLs' }
+  if (source_urls === null) return { ok: false, error: 'source_urls must be a list of http(s) URLs' }
   const discussion_urls = cleanUrls(o.discussion_urls)
   if (discussion_urls === null) return { ok: false, error: 'discussion_urls must be a list of http(s) URLs' }
   if (o.summary_url !== undefined && o.summary_url !== null && !isHttpUrl(o.summary_url))
@@ -106,6 +105,9 @@ export function validatePostInput(input: unknown): { ok: true; value: ValidatedP
   if (tags === null) return { ok: false, error: 'tags must be a list of strings' }
   if (o.cover_url !== undefined && o.cover_url !== null && !isHttpUrl(o.cover_url))
     return { ok: false, error: 'cover_url must be an http(s) URL or null' }
+  const cover_url = (o.cover_url as string | null) ?? null
+  if (source_urls.length === 0 && !cover_url)
+    return { ok: false, error: 'a post needs at least one source URL or a picture' }
   if (o.visibility !== undefined && o.visibility !== 'private' && o.visibility !== 'public')
     return { ok: false, error: "visibility must be 'private' or 'public'" }
   return {
@@ -117,7 +119,7 @@ export function validatePostInput(input: unknown): { ok: true; value: ValidatedP
       summary_url: (o.summary_url as string | null) ?? null,
       summary_markdown,
       tags,
-      cover_url: (o.cover_url as string | null) ?? null,
+      cover_url,
       // New posts are private by default: Public must be explicitly selected
       // (form checkbox, or visibility:'public' via REST/MCP). Visitors only
       // ever see posts whose visibility is 'public'.
