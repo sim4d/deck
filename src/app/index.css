@@ -110,15 +110,10 @@ h1, h2, h3 { font-weight: 700; color: var(--headings); }
   white-space: nowrap;
   flex-shrink: 0;
 }
-.visibility-chip--public {
-  background: #eef5ee;
-  color: #4a7a52;
-  border: 1px solid #c8dcc9;
-}
 .visibility-chip--private {
-  background: #f3f3f3;
-  color: #757575;
-  border: 1px solid #e3e3e3;
+  background: #fdecea;
+  color: var(--error);
+  border: 1px solid #f5c6cb;
 }
 
 /* Post page: banner (title + links) above, rendered markdown below.

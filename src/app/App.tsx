@@ -157,7 +157,9 @@ export default function App() {
                     <p style={{ color: 'var(--signal-text)', fontSize: '.75rem', letterSpacing: '.15em' }}>
                       {p.created_at.slice(0, 10)} {p.tags.map((t) => `#${t}`).join(' ')}
                     </p>
-                    <span className={`visibility-chip visibility-chip--${p.visibility}`}>{p.visibility.toUpperCase()}</span>
+                    {p.visibility === 'private' && (
+                      <span className="visibility-chip visibility-chip--private">PRIVATE</span>
+                    )}
                   </div>
                   <h2 className="my-2 text-lg font-bold leading-snug">{p.title}</h2>
                   <p style={{ color: 'var(--secondary)' }}>{p.excerpt || '—'}</p>
@@ -237,7 +239,9 @@ function PostPage({ post, onBack }: { post: Post; onBack: () => void }) {
         <p className="banner-meta">DECK ▮ {post.created_at.slice(0, 10)}{post.tags.length ? ` · ${post.tags.map((t) => `#${t}`).join(' ')}` : ''}</p>
         <div className="title-row">
           <h1>{post.title}</h1>
-          <span className={`visibility-chip visibility-chip--${post.visibility}`} style={{ marginTop: '.4rem' }}>{post.visibility.toUpperCase()}</span>
+          {post.visibility === 'private' && (
+            <span className="visibility-chip visibility-chip--private" style={{ marginTop: '.4rem' }}>PRIVATE</span>
+          )}
           <CopyButton url={window.location.href} label="COPY LINK / 复制链接" />
         </div>
         <LinkRows label="SOURCE" urls={post.source_urls} />
@@ -403,12 +407,9 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
                       style={{ display: 'block', width: 'calc(100% + 2rem)', margin: '-1rem -1rem .75rem -1rem', aspectRatio: '16 / 9', objectFit: 'cover', borderTopLeftRadius: '15px', borderTopRightRadius: '15px' }}
                     />
                   )}
-                  <div className="flex items-center justify-between gap-2">
-                    <p style={{ color: 'var(--signal-text)', fontSize: '.75rem', letterSpacing: '.15em' }}>
-                      {p.created_at.slice(0, 10)} {p.tags.map((t) => `#${t}`).join(' ')}
-                    </p>
-                    <span className="visibility-chip visibility-chip--public">PUBLIC</span>
-                  </div>
+                  <p style={{ color: 'var(--signal-text)', fontSize: '.75rem', letterSpacing: '.15em' }}>
+                    {p.created_at.slice(0, 10)} {p.tags.map((t) => `#${t}`).join(' ')}
+                  </p>
                   <h2 className="my-2 text-lg font-bold leading-snug">{p.title}</h2>
                   <p style={{ color: 'var(--secondary)' }}>{p.excerpt || '—'}</p>
                 </article>
