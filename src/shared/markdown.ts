@@ -62,12 +62,17 @@ export function renderMarkdown(md: string): string {
       html.push(escapeHtml(line))
       continue
     }
-    const heading = line.match(/^(#{1,3})\s+(.*)$/)
+    // Heading mapping: summaries never use # or ## for sections — they use
+    // ### (the section marker) under the single post-title H1, so ### must
+    // render as H2, and #### becomes H3 for subsections. ## is mapped to H2
+    // as well; that overlap is deliberate (no stored summary uses ##).
+    const heading = line.match(/^(#{1,4})\s+(.*)$/)
     if (heading) {
       flushPara()
       closeList()
       const level = heading[1]!.length
-      html.push(`<h${level}>${inline(heading[2]!)}</h${level}>`)
+      const outLevel = level === 1 ? 1 : level <= 3 ? 2 : 3
+      html.push(`<h${outLevel}>${inline(heading[2]!)}</h${outLevel}>`)
       continue
     }
     const item = line.match(/^[-*]\s+(.*)$/)

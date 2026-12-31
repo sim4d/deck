@@ -187,6 +187,27 @@ h1, h2, h3 { font-weight: 700; color: var(--headings); }
   margin: 0 0 .25rem;
 }
 .links-footer .link-row:first-of-type { border-top: 0; }
+.related-posts {
+  margin-top: 2rem;
+  border-top: 1px solid var(--outline);
+  padding-top: 1rem;
+}
+.related-heading {
+  font-size: .72rem;
+  letter-spacing: .08em;
+  font-weight: 600;
+  color: var(--label);
+  margin: 0 0 .5rem;
+}
+.related-posts ul { margin: 0; padding-left: 1.2rem; }
+.related-posts li { margin: .35rem 0; }
+.site-footer {
+  margin-top: 2rem;
+  border-top: 1px solid var(--outline);
+  padding-top: 1rem;
+  font-size: .85rem;
+  color: var(--muted);
+}
 
 /* Floating back-to-top button (rendered once in Shell): hidden at the top
  * of the page, appears after scrolling down 400px. Same look on the server

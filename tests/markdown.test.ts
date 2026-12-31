@@ -24,4 +24,14 @@ describe('renderMarkdown (public share page)', () => {
     expect(html).toContain('<pre><code>')
     expect(html).toContain('&lt;a&gt;&amp;b')
   })
+  it('maps ### sections to h2 and #### subsections to h3', () => {
+    // Summaries use ### for sections under the single post-title H1, so
+    // ### must become H2 (was H3) and #### becomes H3. ## also maps to H2.
+    const html = renderMarkdown('# Top\n\n## Two\n\n### Three\n\n#### Four')
+    expect(html).toContain('<h1>Top</h1>')
+    expect(html).toContain('<h2>Two</h2>')
+    expect(html).toContain('<h2>Three</h2>')
+    expect(html).toContain('<h3>Four</h3>')
+    expect(html).not.toContain('<h3>Three</h3>')
+  })
 })

@@ -13,6 +13,7 @@ type View =
 
 // Deck tagline, shown on both the public home and the owner deck view.
 const TAGLINE = '有趣的文章与视频，随心不定期更新。'
+const SITE_TITLE = 'Simford 的杂货铺'
 
 function pushPath(path: string) {
   if (window.location.pathname !== path) window.history.pushState(null, '', path)
@@ -60,6 +61,13 @@ export default function App() {
   useEffect(() => {
     if (authed) refresh()
   }, [authed])
+  // Per-view tab title. Post pages set their own title from PostPage once
+  // the post is loaded; non-post views never leak a private post title.
+  useEffect(() => {
+    if (view.kind === 'deck') document.title = SITE_TITLE
+    else if (view.kind === 'archive') document.title = `Archive — ${SITE_TITLE}`
+    else if (view.kind === 'edit' || view.kind === 'settings') document.title = SITE_TITLE
+  }, [view])
   useEffect(() => {
     function onPop() {
       if (!authed) return
@@ -112,6 +120,7 @@ export default function App() {
 
   return (
     <Shell
+      brandHeading={view.kind === 'deck' ? 'h1' : 'p'}
       nav={
         <>
           <button className="btn-ghost px-3 py-2" onClick={goDeck}>DECK</button>
@@ -225,15 +234,20 @@ function BackToTop() {
   )
 }
 
-function Shell({ children, nav }: { children: React.ReactNode; nav?: React.ReactNode }) {
+function Shell({ children, nav, brandHeading = 'p' }: { children: React.ReactNode; nav?: React.ReactNode; brandHeading?: 'h1' | 'p' }) {
   return (
     <div className="app-column mx-auto max-w-6xl px-4 py-6">
       <header className="mb-6 flex flex-wrap items-center gap-3 border-b pb-4" style={{ borderColor: 'var(--outline)' }}>
-        <h1 className="text-2xl font-black tracking-widest">DECK ▮</h1>
+        {brandHeading === 'h1'
+          ? <h1 className="text-2xl font-black tracking-widest">DECK ▮</h1>
+          : <p className="text-2xl font-black tracking-widest">DECK ▮</p>}
         <span style={{ color: 'var(--secondary)' }}>Simford 的杂货铺</span>
         <span className="ml-auto flex gap-2">{nav}</span>
       </header>
       {children}
+      <footer className="site-footer">
+        <a href="https://sim4ai.com/" target="_blank" rel="noopener noreferrer">更多技术文章：Sim4ai.com</a>
+      </footer>
       <BackToTop />
     </div>
   )
@@ -272,6 +286,26 @@ function Login({ onDone }: { onDone: () => void }) {
  */
 function PostPage({ post, onBack }: { post: Post; onBack: () => void }) {
   const hasLinks = post.source_urls.length > 0 || post.discussion_urls.length > 0 || Boolean(post.summary_url)
+  const [related, setRelated] = useState<PublicPostSummary[]>([])
+  const tagKey = post.tags.join('\u0000')
+  useEffect(() => {
+    document.title = `${post.title} — ${SITE_TITLE}`
+  }, [post.title])
+  useEffect(() => {
+    let cancelled = false
+    const tags = post.tags
+    api.listPublicPosts()
+      .then(({ posts }) => {
+        if (cancelled) return
+        const overlap = (p: PublicPostSummary) => p.tags.filter((t) => tags.includes(t)).length
+        const others = posts
+          .filter((p) => p.slug !== post.slug)
+          .sort((a, b) => overlap(b) - overlap(a) || b.created_at.localeCompare(a.created_at))
+        setRelated(others.slice(0, 3))
+      })
+      .catch(() => { if (!cancelled) setRelated([]) })
+    return () => { cancelled = true }
+  }, [post.slug, tagKey])
   return (
     <div>
       <button className="btn-text px-3 py-2" onClick={onBack}>← Back to Deck / 返回 Deck</button>
@@ -305,6 +339,16 @@ function PostPage({ post, onBack }: { post: Post; onBack: () => void }) {
           <LinkRows label="DISCUSSION" urls={post.discussion_urls} />
           {post.summary_url && <LinkRows label="SUMMARY FILE" urls={[post.summary_url]} />}
         </footer>
+      )}
+      {related.length > 0 && (
+        <section className="related-posts">
+          <p className="related-heading">更多文章 / MORE FROM THE DECK</p>
+          <ul>
+            {related.map((p) => (
+              <li key={p.id}><a href={publicPostPath(p.slug, p.created_at)}>{p.title}</a></li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   )
@@ -398,6 +442,10 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
+  useEffect(() => {
+    if (view.kind === 'list') document.title = SITE_TITLE
+    else if (view.kind === 'archive') document.title = `Archive — ${SITE_TITLE}`
+  }, [view])
   function goList() {
     pushPath('/')
     setView({ kind: 'list' })
@@ -408,6 +456,7 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
   }
   return (
     <Shell
+      brandHeading={view.kind === 'list' ? 'h1' : 'p'}
       nav={
         <>
           <button className="btn-ghost px-3 py-2" onClick={goArchive}>ARCHIVE</button>

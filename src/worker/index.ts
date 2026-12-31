@@ -6,6 +6,7 @@ import { handleMcp } from './routes/mcp.js'
 import { handlePosts } from './routes/posts.js'
 import { handlePublicApi } from './routes/public.js'
 import { handlePublicPost, handlePublicShare, NOT_FOUND_HTML, PUBLIC_HEADERS } from './routes/share.js'
+import { handleRobots, handleSitemap } from './routes/seo.js'
 import { handleImage, handleUploads } from './routes/uploads.js'
 import { ensureSchema } from './schema.js'
 
@@ -59,6 +60,8 @@ export default {
         }
       }
     }
+    if (request.method === 'GET' && pathname === '/sitemap.xml') return handleSitemap(env)
+    if (request.method === 'GET' && pathname === '/robots.txt') return handleRobots()
     if (pathname.startsWith('/api/public/')) return handlePublicApi(request, env, pathname)
 
     // 2. Owner auth (login / me / logout). Login is the only unauthenticated
