@@ -247,6 +247,8 @@ function Shell({ children, nav, brandHeading = 'p' }: { children: React.ReactNod
       {children}
       <footer className="site-footer">
         <a href="https://sim4ai.com/" target="_blank" rel="noopener noreferrer">更多技术文章：Sim4ai.com</a>
+        <a href="https://news.sim4ai.com/" target="_blank" rel="noopener noreferrer">每日精选 Digest：News.sim4ai.com</a>
+        <a href="https://newsnow.sim4ai.com/" target="_blank" rel="noopener noreferrer">实时热榜：NewsNow.sim4ai.com</a>
       </footer>
       <BackToTop />
     </div>
