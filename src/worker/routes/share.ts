@@ -250,6 +250,7 @@ if (backToTop) {
   })
 }
 </script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "55af5fd4a92c461680e6a64d3f8edb27"}'></script><!-- End Cloudflare Web Analytics -->
 </body></html>`
 }
 
