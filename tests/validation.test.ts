@@ -84,6 +84,19 @@ describe('excerpt / slug', () => {
     expect(slugify('黄仁勋开始反击，马斯克亮出秘密武器，Anthropic最担心的事发生了！', 'abc123')).toBe('anthropic')
     expect(slugify('--Already--Dashed--', 'abc123')).toBe('already-dashed')
   })
+
+  it('truncates long slugs at a word boundary, never mid-word', () => {
+    // The old hard 60-char cut split "weapon" into "...-secret-we".
+    expect(
+      slugify('Huang Renxun started to fight back, Musk showed his secret weapon!', 'abc123'),
+    ).toBe('huang-renxun-started-to-fight-back-musk-showed-his-secret')
+    // A slug that already fits the cap is untouched.
+    expect(slugify('Hello World!', 'abc123')).toBe('hello-world')
+    // A single word longer than the cap keeps the hard cut: no boundary to use.
+    expect(slugify('a'.repeat(70), 'abc123')).toBe('a'.repeat(60))
+    // A cut landing exactly on a dash keeps the full 60-char prefix.
+    expect(slugify(`${'a'.repeat(60)}-tail`, 'abc123')).toBe('a'.repeat(60))
+  })
   it('validates slugs', () => {
     expect(isValidSlug('anthropic')).toBe(true)
     expect(isValidSlug('hello-world-2')).toBe(true)

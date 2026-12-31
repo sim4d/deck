@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import worker from '../src/worker/index.js'
+import { mintPat } from '../src/worker/auth/pat.js'
 import type { DeckEnv } from '../src/worker/d1.js'
+import { handleListPage, injectSsr } from '../src/worker/routes/home.js'
 import { handlePublicPost, handlePublicShare, HOME_DESCRIPTION, metaDescription, renderPostPage } from '../src/worker/routes/share.js'
 import { handleRobots, handleSitemap } from '../src/worker/routes/seo.js'
 import type { Post } from '../src/shared/types.js'
@@ -70,7 +72,8 @@ describe('indexable public post vs noindex share link', () => {
     expect(html).toContain('<link rel="canonical" href="https://deck.sim4ai.com/pub/2026/12/public-post">')
     expect(html).toContain('<meta name="description" content="这是摘要正文。">')
     expect(html).toContain('<meta property="og:url" content="https://deck.sim4ai.com/pub/2026/12/public-post">')
-    expect(html).not.toContain('property="og:image"')
+    // No cover → the default site-logo og:image (Phase 5); twitter card stays summary.
+    expect(html).toContain('<meta property="og:image" content="https://deck.sim4ai.com/icon.svg">')
     expect(html).toContain('<meta name="twitter:card" content="summary">')
     expect(html).toContain('<meta name="twitter:title" content="Public post">')
     expect(html).toContain('<meta name="twitter:description" content="这是摘要正文。">')
@@ -244,5 +247,117 @@ describe('SPA/home metadata and cross-link hooks', () => {
     expect(app).toContain('href="https://sim4ai.com/"')
     expect(app).toContain('更多技术文章：Sim4ai.com')
     expect(app).toContain('更多文章 / MORE FROM THE DECK')
+  })
+})
+
+describe('server-rendered home and archive (Phase 5)', () => {
+  // The real SPA shell, so the injection is tested against the exact HTML
+  // the Worker serves — including the Web Analytics beacon.
+  const shell = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+
+  function envWithShell(posts: Array<Record<string, unknown>>, shellHtml: string = shell) {
+    const db = new MockD1()
+    db.posts.push(...posts)
+    const env: DeckEnv = {
+      DB: db,
+      ASSETS: { fetch: async () => new Response(shellHtml, { status: 200 }) } as DeckEnv['ASSETS'],
+    }
+    return { db, env }
+  }
+
+  const publicPost = (overrides: Record<string, unknown> = {}) =>
+    postRow({ id: 'a', slug: 'first-post', title: 'First post', created_at: '2026-12-28T00:00:00.000Z', ...overrides })
+
+  it('GET / returns the shell with the public post list inside #root', async () => {
+    const { env } = envWithShell([
+      publicPost(),
+      publicPost({ id: 'b', slug: 'second-post', title: 'Second post', created_at: '2026-12-29T00:00:00.000Z' }),
+      publicPost({ id: 'c', slug: 'secret', title: 'Secret', visibility: 'private', created_at: '2026-12-30T00:00:00.000Z' }),
+      publicPost({ id: 'd', slug: 'deleted-one', title: 'Deleted', deleted_at: '2026-12-29T00:00:00.000Z', created_at: '2026-12-31T00:00:00.000Z' }),
+    ])
+    const res = await worker.fetch(new Request('https://deck.sim4ai.com/'), env)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('x-robots-tag')).toBeNull()
+    const html = await res.text()
+    // Exactly one H1 (the site name); post titles are H2 links.
+    expect(html.match(/<h1[ >]/g)?.length).toBe(1)
+    expect(html).toContain('<h1>Simford 的杂货铺</h1>')
+    expect(html).toContain('<h2><a href="/pub/2026/12/first-post">First post</a></h2>')
+    expect(html).toContain('<h2><a href="/pub/2026/12/second-post">Second post</a></h2>')
+    expect(html).toContain('这是摘要正文。')
+    expect(html).not.toContain('Secret')
+    expect(html).not.toContain('Deleted')
+    // SPA bundle + beacon survive: the shell is reused verbatim.
+    expect(html).toContain('<div id="root">')
+    expect(html).toContain('/src/app/main.tsx')
+    expect(html).toContain('cloudflareinsights.com/beacon.min.js')
+    expect(html).toContain('"token": "55af5fd4a92c461680e6a64d3f8edb27"')
+    // Canonical + footer cross-links present in raw HTML.
+    expect(html).toContain('<link rel="canonical" href="https://deck.sim4ai.com/">')
+    expect(html).toContain('href="https://sim4ai.com/"')
+    expect(html).toContain('href="https://news.sim4ai.com/"')
+    expect(html).toContain('href="https://newsnow.sim4ai.com/"')
+    expect(html).toContain('<a href="/archive">Archive / 归档 →</a>')
+  })
+
+  it('GET /archive returns the list with archive title/description/canonical', async () => {
+    const { env } = envWithShell([publicPost()])
+    const res = await worker.fetch(new Request('https://deck.sim4ai.com/archive'), env)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('x-robots-tag')).toBeNull()
+    const html = await res.text()
+    expect(html).toContain('<title>Archive — Simford 的杂货铺</title>')
+    // NB: the shell's meta tags are self-closed (` />`), unlike renderPostPage's.
+    expect(html).toContain('<meta name="description" content="归档：Simford 的杂货铺的全部公开文章，最新在前。" />')
+    expect(html).toContain('<meta property="og:title" content="Archive — Simford 的杂货铺" />')
+    expect(html).toContain('<meta property="og:description" content="归档：Simford 的杂货铺的全部公开文章，最新在前。" />')
+    expect(html).toContain('<meta property="og:url" content="https://deck.sim4ai.com/archive" />')
+    expect(html).toContain('<link rel="canonical" href="https://deck.sim4ai.com/archive">')
+    expect(html.match(/<h1[ >]/g)?.length).toBe(1)
+    expect(html).toContain('<h1>Archive / 归档</h1>')
+    expect(html).toContain('<h2><a href="/pub/2026/12/first-post">First post</a></h2>')
+    expect(html).toContain('<a href="/">← Back to Deck / 返回 Deck</a>')
+    expect(html).toContain('cloudflareinsights.com/beacon.min.js')
+  })
+
+  it('authenticated owner gets the plain shell, not the SSR list', async () => {
+    const { db, env } = envWithShell([publicPost()])
+    const ownerEnv: DeckEnv = { ...env, DECK_OWNER_PASSWORD: 'test-secret' }
+    const { key } = await mintPat(ownerEnv, 'test', ['posts:read', 'posts:write'], null)
+    void db
+    const res = await worker.fetch(new Request('https://deck.sim4ai.com/', { headers: { Authorization: `Bearer ${key}` } }), ownerEnv)
+    expect(res.status).toBe(200)
+    const html = await res.text()
+    expect(html).toContain('<div id="root"></div>')
+    expect(html).not.toContain('First post')
+  })
+
+  it('falls back to the plain shell when the asset has no #root marker', async () => {
+    const { env } = envWithShell([publicPost()], 'NO MARKER HERE')
+    const res = await worker.fetch(new Request('https://deck.sim4ai.com/'), env)
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('NO MARKER HERE')
+  })
+
+  it('injectSsr returns null without the root marker, and escapes list content', () => {
+    expect(injectSsr('<html><body>no root</body></html>', 'home', [])).toBeNull()
+    const post = {
+      id: 'x', slug: 'x', title: 'A <script> "title"', source_urls: [], discussion_urls: [], summary_url: null,
+      summary_markdown: '', excerpt: 'Tom & "Jerry" <b>', tags: [], cover_url: null, visibility: 'public' as const,
+      version: 1, created_at: '2026-12-28T00:00:00.000Z', updated_at: '2026-12-28T00:00:00.000Z',
+    }
+    const html = injectSsr(shell, 'home', [post])!
+    expect(html).toContain('A &lt;script&gt; &quot;title&quot;')
+    expect(html).toContain('Tom &amp; &quot;Jerry&quot; &lt;b&gt;')
+    expect(html).not.toContain('<script>alert')
+  })
+
+  it('handleListPage returns null when the shell fetch fails', async () => {
+    const db = new MockD1()
+    const env: DeckEnv = {
+      DB: db,
+      ASSETS: { fetch: async () => new Response('missing', { status: 404 }) } as DeckEnv['ASSETS'],
+    }
+    expect(await handleListPage(new Request('https://deck.sim4ai.com/'), env, 'home')).toBeNull()
   })
 })

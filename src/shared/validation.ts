@@ -58,14 +58,24 @@ export function slugify(title: string, fallback: string): string {
   // two CJK words would otherwise become a leading/trailing dash once the
   // CJK is removed — e.g. "…反击，马斯克…，Anthropic…" used to yield
   // "--anthropic" instead of "anthropic".
-  const ascii = title
+  const cleaned = title
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/[^\x00-\x7F]/g, '')
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
-    .replace(/-+$/g, '')
+  // Truncate at a word boundary: a hard 60-char cut can split a word
+  // mid-syllable (e.g. a translated title used to yield
+  // "...-showed-his-secret-we"). If the cut lands inside a word, backtrack
+  // to the previous dash; a single 60+ char word keeps the hard cut, since
+  // there is no boundary to use. Existing slugs are never rewritten — this
+  // only affects slugs generated for new posts.
+  let ascii = cleaned.slice(0, 60)
+  if (cleaned.length > 60 && cleaned[60] !== '-') {
+    const cut = ascii.lastIndexOf('-')
+    if (cut > 0) ascii = ascii.slice(0, cut)
+  }
+  ascii = ascii.replace(/-+$/g, '')
   return ascii || fallback
 }
 

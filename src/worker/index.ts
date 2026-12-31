@@ -4,6 +4,7 @@ import { handleAdmin } from './routes/admin.js'
 import { handleAuth } from './routes/auth.js'
 import { handleMcp } from './routes/mcp.js'
 import { handlePosts } from './routes/posts.js'
+import { handleListPage } from './routes/home.js'
 import { handlePublicApi } from './routes/public.js'
 import { handlePublicPost, handlePublicShare, NOT_FOUND_HTML, PUBLIC_HEADERS } from './routes/share.js'
 import { handleRobots, handleSitemap } from './routes/seo.js'
@@ -89,6 +90,21 @@ export default {
       return handlePosts(request, env, auth, pathname)
     }
     if (pathname.startsWith('/api/')) return err(404, 'not found')
+
+    // 4b. Server-rendered home/archive for anonymous visitors (SEO Phase 5).
+    // An authenticated owner gets the plain SPA shell, exactly as on /pub/
+    // owner views, so a refresh keeps the owner view. Anonymous visitors
+    // get the shell with the public post list rendered inside #root; the
+    // SPA boots with createRoot and replaces that block on mount, so the
+    // app behaves exactly as before. Any SSR failure falls through to the
+    // plain shell below — the homepage must never 500.
+    if (request.method === 'GET' && (pathname === '/' || pathname === '/archive')) {
+      if (!(await authenticate(request, env))) {
+        const ssr = await handleListPage(request, env, pathname === '/archive' ? 'archive' : 'home')
+        if (ssr) return ssr
+      }
+      // fall through to the SPA asset fetch below
+    }
 
     // 5. SPA. The shell contains no data (all data comes from the gated
     // API above, or the public API for anonymous visitors), so serving it

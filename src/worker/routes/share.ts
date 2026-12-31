@@ -6,6 +6,11 @@ import { escapeHtml, renderMarkdown } from '../../shared/markdown.js'
 export const NOT_FOUND_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light"><meta name="theme-color" content="#eef2f7"><link rel="icon" href="/icon.svg" type="image/svg+xml"><title>Deck — not found</title><style>html{background:#eef2f7;scrollbar-gutter:stable}body{margin:0;min-height:100vh;background:linear-gradient(135deg,#eef2f7 0%,#e9eff6 55%,#e6eef7 100%);color:#34343c;font-family:'Lato','Source Sans Pro',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:15px;line-height:1.5;padding:3rem}.card{max-width:36rem;background:#ffffff;border:1px solid #dee2e6;border-radius:16px;padding:1.5rem;box-shadow:0 1px 2px rgba(52,52,60,.04),0 2px 6px rgba(52,52,60,.03)}h1{margin:0 0 .5rem;font-size:1.5rem;color:#2a2a2a}p{margin:0;color:#757575}</style></head><body><div class="card"><h1>404 — NOT FOUND</h1><p>This link is unknown, expired, or revoked.</p></div></body></html>`
 export const SITE_NAME = 'Simford 的杂货铺'
 export const HOME_DESCRIPTION = '有趣的文章与视频，各配一篇中文摘要。AI 新闻永不停歇，但信号藏在结构里。'
+/** Default og:image for posts with no cover: the site logo. The only asset
+ * in the repo is /icon.svg — an SVG, which X/Facebook ignore for previews,
+ * so this improves previews only on fetchers that accept SVG. A raster
+ * 1200×630 default card would need a new image file (out of scope). */
+export const DEFAULT_OG_IMAGE = 'https://deck.sim4ai.com/icon.svg'
 export const PUBLIC_HEADERS = {
   'content-type': 'text/html; charset=utf-8',
   'x-robots-tag': 'noindex, nofollow',
@@ -97,7 +102,7 @@ export function renderPostPage(
   const robotsMeta = indexable ? '' : '<meta name="robots" content="noindex, nofollow">\n'
   const canonicalTag = canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">\n` : ''
   const ogUrl = canonicalUrl ? `<meta property="og:url" content="${escapeHtml(canonicalUrl)}">\n` : ''
-  const ogImage = post.cover_url ? `<meta property="og:image" content="${escapeHtml(post.cover_url)}">\n` : ''
+  const ogImage = `<meta property="og:image" content="${escapeHtml(post.cover_url ?? DEFAULT_OG_IMAGE)}">\n`
   const twitterCard = post.cover_url ? 'summary_large_image' : 'summary'
   const titleCopy = canonicalUrl
     ? `<button type="button" class="copy-btn" data-copy="${escapeHtml(canonicalUrl)}" title="Copy post link / 复制文章链接">COPY LINK / 复制链接</button>`
